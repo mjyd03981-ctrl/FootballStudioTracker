@@ -1,17 +1,18 @@
+
 name: Build Football Studio Tracker APK v2.13.6
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot.zip'
+      - 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot-2.zip'
       - '.github/workflows/build-apk-v2.13.6.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: football-studio-apk-v2.13.6-${{ github.ref }}
+  group: football-studio-v2.13.6-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,44 +25,75 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate and extract v2.13.6 project ZIP
+      - name: Locate and extract project ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot.zip"
+
+          ZIP_FILE="FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot-2.zip"
+
           if [[ ! -s "$ZIP_FILE" ]]; then
-            echo "ERROR: Project ZIP not found or empty: $ZIP_FILE"
+            echo "ERROR: ZIP file missing or empty"
             ls -lah
             exit 1
           fi
-          PROJECT_DIR="$RUNNER_TEMP/football-studio-v2.13.6"
+
+          PROJECT_DIR="$RUNNER_TEMP/football-studio-v2136"
           mkdir -p "$PROJECT_DIR"
           unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
-          SETTINGS_FILE="$(find "$PROJECT_DIR" -type f -name settings.gradle.kts -print -quit)"
-          [[ -n "$SETTINGS_FILE" ]] || { echo "ERROR: settings.gradle.kts not found in ZIP"; exit 1; }
+
+          SETTINGS_FILE=$(find "$PROJECT_DIR" -type f -name settings.gradle.kts -print -quit)
+
+          if [[ -z "$SETTINGS_FILE" ]]; then
+            echo "ERROR: settings.gradle.kts not found"
+            exit 1
+          fi
+
           PROJECT_ROOT="$(dirname "$SETTINGS_FILE")"
-          [[ -f "$PROJECT_ROOT/app/build.gradle.kts" ]] || { echo "ERROR: app/build.gradle.kts missing"; exit 1; }
+
+          if [[ ! -f "$PROJECT_ROOT/app/build.gradle.kts" ]]; then
+            echo "ERROR: app/build.gradle.kts missing"
+            exit 1
+          fi
+
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Data 1 (27,909 rounds)
+      - name: Verify Data 1
         shell: bash
         run: |
           set -euo pipefail
+
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
           CSV="$PROJECT_ROOT/app/src/main/assets/footballstudio_history_27909.csv"
-          [[ -s "$CSV" ]] || { echo "ERROR: Data 1 CSV missing"; exit 1; }
+
+          if [[ ! -s "$CSV" ]]; then
+            echo "ERROR: Data 1 CSV missing"
+            exit 1
+          fi
+
           python3 - "$CSV" <<'PY'
-          import csv, sys
+          import csv
+          import sys
+
           with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
               rows = list(csv.DictReader(f))
+
           expected = 27909
+
           if len(rows) != expected:
-              raise SystemExit(f"ERROR: Expected {expected:,} rounds, found {len(rows):,}")
+              raise SystemExit(
+                  f"ERROR: Expected {expected} rounds, found {len(rows)}"
+              )
+
           if rows and 'global_index' in rows[0]:
-              if rows[0].get('global_index', '').strip() != '1' or rows[-1].get('global_index', '').strip() != str(expected):
-                  raise SystemExit('ERROR: Data 1 index range is incorrect')
-          print(f'Data 1 verified: {len(rows):,} rounds')
+              if rows[0]['global_index'].strip() != '1':
+                  raise SystemExit("ERROR: First index incorrect")
+
+              if rows[-1]['global_index'].strip() != str(expected):
+                  raise SystemExit("ERROR: Last index incorrect")
+
+          print("Data 1 verified: 27,909 rounds")
           PY
 
       - name: Set up Java 17
@@ -77,8 +109,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -88,21 +125,34 @@ jobs:
       - name: Build debug APK
         shell: bash
         run: |
-          PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
-          gradle -p "$PROJECT_ROOT" --no-daemon --stacktrace clean assembleDebug
+          set -euo pipefail
 
-      - name: Verify APK output
+          PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
+
+          gradle -p "$PROJECT_ROOT" \
+            --no-daemon \
+            --stacktrace \
+            clean assembleDebug
+
+      - name: Verify APK
         shell: bash
         run: |
           set -euo pipefail
+
           APK="${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk"
-          [[ -s "$APK" ]] || { echo "ERROR: APK missing or empty: $APK"; exit 1; }
+
+          if [[ ! -s "$APK" ]]; then
+            echo "ERROR: APK not generated"
+            exit 1
+          fi
+
+          echo "APK successfully generated"
           ls -lh "$APK"
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FootballStudioTracker-v2.13.6-Data27909-APK
+          name: FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot
           path: ${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
