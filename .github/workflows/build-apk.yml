@@ -1,10 +1,10 @@
-name: Build Football Studio Tracker APK
+name: Build Football Studio Tracker APK v2.13.5
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'FootballStudioTracker-v2.13.4-Data27909-MobileUpload(2).zip'
+      - 'FootballStudioTracker-v2.13.5-Data27909-MobileUpload.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build APK v2.13.4
+    name: Build APK v2.13.5
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -29,34 +29,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="FootballStudioTracker-v2.13.4-Data27909-MobileUpload(2).zip"
-
+          ZIP_FILE="FootballStudioTracker-v2.13.5-Data27909-MobileUpload.zip"
           if [[ ! -f "$ZIP_FILE" ]]; then
             echo "ERROR: Project ZIP not found: $ZIP_FILE"
-            echo "ZIP files in repository root:"
-            find . -maxdepth 1 -type f -iname '*.zip' -printf '%f\\n'
+            ls -lah
             exit 1
           fi
-
           PROJECT_DIR="$RUNNER_TEMP/football-studio-project"
           mkdir -p "$PROJECT_DIR"
           unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
-
           SETTINGS_FILE="$(find "$PROJECT_DIR" -type f -name 'settings.gradle.kts' -print -quit)"
           if [[ -z "$SETTINGS_FILE" ]]; then
-            echo "ERROR: settings.gradle.kts not found after extraction"
-            find "$PROJECT_DIR" -maxdepth 3 -type f | head -100
+            echo "ERROR: settings.gradle.kts not found"
             exit 1
           fi
-
           PROJECT_ROOT="$(dirname "$SETTINGS_FILE")"
           if [[ ! -f "$PROJECT_ROOT/app/build.gradle.kts" ]]; then
-            echo "ERROR: app/build.gradle.kts missing from $PROJECT_ROOT"
+            echo "ERROR: app/build.gradle.kts missing"
             exit 1
           fi
-
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
-          echo "Using project root: $PROJECT_ROOT"
 
       - name: Verify Data 1
         shell: bash
@@ -64,34 +56,20 @@ jobs:
           set -euo pipefail
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
           CSV="$PROJECT_ROOT/app/src/main/assets/footballstudio_history_27909.csv"
-
           if [[ ! -f "$CSV" ]]; then
-            echo "ERROR: Data 1 CSV not found: $CSV"
-            echo "CSV assets found:"
-            find "$PROJECT_ROOT/app/src/main" -type f -iname '*.csv' -print || true
+            echo "ERROR: Data 1 CSV missing: $CSV"
             exit 1
           fi
-
           python3 - "$CSV" <<'PY'
-          import csv
-          import sys
-
-          csv_path = sys.argv[1]
-          with open(csv_path, newline="", encoding="utf-8-sig") as f:
+          import csv, sys
+          with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
               rows = list(csv.DictReader(f))
-
           if len(rows) != 27909:
-              raise SystemExit(f"Expected 27,909 rounds, found {len(rows)}")
-
-          if rows and "global_index" in rows[0]:
-              first = rows[0]["global_index"].strip()
-              last = rows[-1]["global_index"].strip()
-              if first != "1" or last != "27909":
-                  raise SystemExit(
-                      f"Unexpected global_index range: first={first}, last={last}"
-                  )
-
-          print("Data 1 verified: exactly 27,909 rounds")
+              raise SystemExit(f"Wrong round count: {len(rows)}")
+          if rows and 'global_index' in rows[0]:
+              if rows[0]['global_index'] != '1' or rows[-1]['global_index'] != '27909':
+                  raise SystemExit("Wrong Data 1 index range")
+          print("Data 1 verified: 27,909 rounds")
           PY
 
       - name: Set up Java 17
@@ -102,10 +80,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
-      - name: Install required Android SDK packages
+      - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
@@ -127,7 +103,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FootballStudioTracker-v2.13.4-Data27909-APK
+          name: FootballStudioTracker-v2.13.5-Data27909-APK
           path: ${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
