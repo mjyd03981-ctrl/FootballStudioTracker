@@ -1,4 +1,3 @@
-
 name: Build Football Studio Tracker APK v2.13.6
 
 on:
@@ -6,6 +5,7 @@ on:
   push:
     paths:
       - 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot-2.zip'
+      - '.github/workflows/build-apk.yml'
       - '.github/workflows/build-apk-v2.13.6.yml'
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
           ZIP_FILE="FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot-2.zip"
 
           if [[ ! -s "$ZIP_FILE" ]]; then
-            echo "ERROR: ZIP file missing or empty"
+            echo "ERROR: ZIP file missing or empty: $ZIP_FILE"
             ls -lah
             exit 1
           fi
@@ -43,7 +43,7 @@ jobs:
           mkdir -p "$PROJECT_DIR"
           unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
 
-          SETTINGS_FILE=$(find "$PROJECT_DIR" -type f -name settings.gradle.kts -print -quit)
+          SETTINGS_FILE="$(find "$PROJECT_DIR" -type f -name settings.gradle.kts -print -quit)"
 
           if [[ -z "$SETTINGS_FILE" ]]; then
             echo "ERROR: settings.gradle.kts not found"
@@ -103,14 +103,15 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
           sdkmanager --install \
             "platform-tools" \
