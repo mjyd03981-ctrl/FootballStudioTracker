@@ -1,25 +1,26 @@
 
-name: Build Football Studio Tracker APK v2.13.7
+name: Football Studio Tracker - Automatic APK Builder
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot*.zip'
+      - 'FootballStudioTracker-Project.zip'
+      - 'FootballStudioTracker-*.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: football-studio-v2.13.7-${{ github.ref }}
+  group: football-studio-auto-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build APK v2.13.7
+    name: Build Football Studio Tracker
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -31,104 +32,114 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP_FILE=""
+          ZIP_FILE="FootballStudioTracker-Project.zip"
 
-          for candidate in \
-            "FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot-2.zip" \
-            "FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot.zip"
-          do
-            if [[ -s "$candidate" ]]; then
-              ZIP_FILE="$candidate"
-              break
+          if [[ ! -s "$ZIP_FILE" ]]; then
+            mapfile -t ZIPS < <(
+              find . -maxdepth 1 -type f \
+                -name 'FootballStudioTracker-*.zip' \
+                -printf '%f\n' | sort
+            )
+
+            if [[ "${#ZIPS[@]}" -ne 1 ]]; then
+              echo "ERROR: Expected one project ZIP."
+              printf '%s\n' "${ZIPS[@]}"
+              exit 1
             fi
-          done
 
-          if [[ -z "$ZIP_FILE" ]]; then
-            ZIP_FILE=$(find . -maxdepth 1 -type f \
-              -name 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot*.zip' \
-              -print -quit)
+            ZIP_FILE="${ZIPS[0]}"
           fi
 
-          if [[ -z "$ZIP_FILE" || ! -s "$ZIP_FILE" ]]; then
-            echo "ERROR: Project ZIP not found"
-            ls -lah
-            exit 1
-          fi
+          test -s "$ZIP_FILE"
 
-          echo "Found project: $ZIP_FILE"
+          echo "Selected project: $ZIP_FILE"
 
-          PROJECT_DIR="$RUNNER_TEMP/football-studio-v2137"
+          PROJECT_DIR="$RUNNER_TEMP/football-studio-project"
           mkdir -p "$PROJECT_DIR"
 
           unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
 
-          SETTINGS_FILE=$(find "$PROJECT_DIR" \
-            -type f -name settings.gradle.kts -print -quit)
+          mapfile -t SETTINGS < <(
+            find "$PROJECT_DIR" -type f \
+              -name settings.gradle.kts \
+              -not -path '*/.gradle/*'
+          )
 
-          if [[ -z "$SETTINGS_FILE" ]]; then
-            echo "ERROR: settings.gradle.kts missing inside ZIP"
+          if [[ "${#SETTINGS[@]}" -ne 1 ]]; then
+            echo "ERROR: Expected one Gradle project."
             exit 1
           fi
 
-          PROJECT_ROOT="$(dirname "$SETTINGS_FILE")"
+          PROJECT_ROOT="$(dirname "${SETTINGS[0]}")"
 
           test -f "$PROJECT_ROOT/build.gradle.kts"
           test -f "$PROJECT_ROOT/app/build.gradle.kts"
 
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
 
-          echo "Project extracted successfully"
-          echo "Project root: $PROJECT_ROOT"
+          echo "Project extracted successfully."
 
-      - name: Verify project version
+      - name: Detect project version
+        id: version
         shell: bash
         run: |
           set -euo pipefail
 
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
-          GRADLE_FILE="$PROJECT_ROOT/app/build.gradle.kts"
+          FILE="$PROJECT_ROOT/app/build.gradle.kts"
 
-          grep -q 'versionName = "2.13.7"' "$GRADLE_FILE" || {
-            echo "ERROR: Project version is not 2.13.7"
-            exit 1
-          }
+          VERSION=$(sed -nE \
+            's/.*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' \
+            "$FILE" | head -n 1)
 
-          test -f "$PROJECT_ROOT/app/src/main/java/com/example/footballstudiotracker/BannerAnnouncementReader.kt"
-
-          echo "Version 2.13.7 verified"
-
-      - name: Verify Data 1 (27,909 rounds)
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
-          CSV="$PROJECT_ROOT/app/src/main/assets/footballstudio_history_27909.csv"
-
-          if [[ ! -s "$CSV" ]]; then
-            echo "ERROR: Data 1 CSV missing"
+          if [[ -z "$VERSION" ]]; then
+            echo "ERROR: Cannot detect application version."
             exit 1
           fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Application version: $VERSION"
+
+      - name: Verify Data 1
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
+          ASSETS="$PROJECT_ROOT/app/src/main/assets"
+
+          mapfile -t CSV_FILES < <(
+            find "$ASSETS" -maxdepth 1 -type f \
+              -name 'footballstudio_history_*.csv'
+          )
+
+          if [[ "${#CSV_FILES[@]}" -ne 1 ]]; then
+            echo "ERROR: Expected exactly one Data 1 CSV."
+            exit 1
+          fi
+
+          CSV="${CSV_FILES[0]}"
 
           python3 - "$CSV" <<'PY'
           import csv
           import sys
 
           with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
-              rows = list(csv.DictReader(f))
+              reader = csv.DictReader(f)
+              rows = list(reader)
 
-          expected = 27909
+          if not rows:
+              raise SystemExit("ERROR: Data 1 is empty")
 
-          if len(rows) != expected:
-              raise SystemExit(
-                  f"ERROR: Expected {expected:,}, found {len(rows):,}"
-              )
+          if "global_index" in rows[0]:
+              first = rows[0]["global_index"].strip()
+              last = rows[-1]["global_index"].strip()
 
-          if rows[0].get("global_index", "").strip() != "1":
-              raise SystemExit("ERROR: First index incorrect")
+              if first != "1":
+                  raise SystemExit("ERROR: Invalid first index")
 
-          if rows[-1].get("global_index", "").strip() != str(expected):
-              raise SystemExit("ERROR: Last index incorrect")
+              if last != str(len(rows)):
+                  raise SystemExit("ERROR: Invalid last index")
 
           print(f"Data 1 verified: {len(rows):,} rounds")
           PY
@@ -154,12 +165,12 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Build APK
         shell: bash
         run: |
           set -euo pipefail
@@ -171,27 +182,38 @@ jobs:
             --stacktrace \
             clean assembleDebug
 
-      - name: Verify APK output
+      - name: Verify APK
+        id: apk
         shell: bash
         run: |
           set -euo pipefail
 
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
-
           APK="$PROJECT_ROOT/app/build/outputs/apk/debug/app-debug.apk"
 
           if [[ ! -s "$APK" ]]; then
-            echo "ERROR: APK missing or empty"
+            echo "ERROR: APK was not generated."
             exit 1
           fi
 
-          echo "APK successfully generated"
+          echo "APK successfully generated."
           ls -lh "$APK"
 
-      - name: Upload APK artifact
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FootballStudioTracker-v2.13.7-Data27909-APK
-          path: ${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk
+          name: FootballStudioTracker-v${{ steps.version.outputs.version }}-APK
+          path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Build summary
+        if: success()
+        shell: bash
+        run: |
+          echo "## Football Studio Tracker Build Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version: ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: Successfully generated" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Data 1: Verified" >> "$GITHUB_STEP_SUMMARY"
