@@ -1,22 +1,22 @@
-name: Build Football Studio Tracker APK v2.13.5
+name: Build Football Studio Tracker APK v2.13.6
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'FootballStudioTracker-v2.13.5-Data27909-MobileUpload*.zip'
-      - '.github/workflows/build-apk.yml'
+      - 'FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot.zip'
+      - '.github/workflows/build-apk-v2.13.6.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: football-studio-apk-${{ github.ref }}
+  group: football-studio-apk-v2.13.6-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build APK v2.13.5
+    name: Build APK v2.13.6
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -24,59 +24,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate and extract v2.13.5 project ZIP
+      - name: Locate and extract v2.13.6 project ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
-
-          mapfile -t ZIP_FILES < <(
-            find . -maxdepth 1 -type f \
-              -name 'FootballStudioTracker-v2.13.5-Data27909-MobileUpload*.zip' \
-              -printf '%f\n' | sort
-          )
-
-          if [[ ${#ZIP_FILES[@]} -eq 0 ]]; then
-            echo "ERROR: No v2.13.5 project ZIP found in repository root."
-            echo "Expected a filename beginning with: FootballStudioTracker-v2.13.5-Data27909-MobileUpload"
-            echo "ZIP files currently in repository root:"
-            find . -maxdepth 1 -type f -iname '*.zip' -printf '%f\n' || true
+          ZIP_FILE="FootballStudioTracker-v2.13.6-Data27909-CenteredSensor-BalancedBot.zip"
+          if [[ ! -s "$ZIP_FILE" ]]; then
+            echo "ERROR: Project ZIP not found or empty: $ZIP_FILE"
+            ls -lah
             exit 1
           fi
-
-          if [[ ${#ZIP_FILES[@]} -gt 1 ]]; then
-            echo "ERROR: More than one v2.13.5 project ZIP was found. Keep only the intended v2.13.5 ZIP in the repository root."
-            printf '%s\n' "${ZIP_FILES[@]}"
-            exit 1
-          fi
-
-          ZIP_FILE="${ZIP_FILES[0]}"
-          echo "Using project archive: $ZIP_FILE"
-
-          PROJECT_DIR="$RUNNER_TEMP/football-studio-project"
+          PROJECT_DIR="$RUNNER_TEMP/football-studio-v2.13.6"
           mkdir -p "$PROJECT_DIR"
           unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
-
-          SETTINGS_FILE="$(find "$PROJECT_DIR" -type f -name 'settings.gradle.kts' -print -quit)"
-          if [[ -z "$SETTINGS_FILE" ]]; then
-            echo "ERROR: settings.gradle.kts not found after extracting $ZIP_FILE"
-            find "$PROJECT_DIR" -maxdepth 4 -type f -print | head -150
-            exit 1
-          fi
-
+          SETTINGS_FILE="$(find "$PROJECT_DIR" -type f -name settings.gradle.kts -print -quit)"
+          [[ -n "$SETTINGS_FILE" ]] || { echo "ERROR: settings.gradle.kts not found in ZIP"; exit 1; }
           PROJECT_ROOT="$(dirname "$SETTINGS_FILE")"
-          if [[ ! -f "$PROJECT_ROOT/app/build.gradle.kts" ]]; then
-            echo "ERROR: app/build.gradle.kts missing from $PROJECT_ROOT"
-            exit 1
-          fi
-          if [[ ! -f "$PROJECT_ROOT/build.gradle.kts" ]]; then
-            echo "ERROR: root build.gradle.kts missing from $PROJECT_ROOT"
-            exit 1
-          fi
-
+          [[ -f "$PROJECT_ROOT/app/build.gradle.kts" ]] || { echo "ERROR: app/build.gradle.kts missing"; exit 1; }
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
-          echo "project_zip=$ZIP_FILE" >> "$GITHUB_OUTPUT"
-          echo "Project root: $PROJECT_ROOT"
 
       - name: Verify Data 1 (27,909 rounds)
         shell: bash
@@ -84,35 +50,18 @@ jobs:
           set -euo pipefail
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
           CSV="$PROJECT_ROOT/app/src/main/assets/footballstudio_history_27909.csv"
-
-          if [[ ! -f "$CSV" ]]; then
-            echo "ERROR: Data 1 CSV missing: $CSV"
-            echo "CSV files found in project:"
-            find "$PROJECT_ROOT" -type f -iname '*.csv' -print || true
-            exit 1
-          fi
-
+          [[ -s "$CSV" ]] || { echo "ERROR: Data 1 CSV missing"; exit 1; }
           python3 - "$CSV" <<'PY'
-          import csv
-          import sys
-
-          path = sys.argv[1]
-          with open(path, newline="", encoding="utf-8-sig") as handle:
-              rows = list(csv.DictReader(handle))
-
+          import csv, sys
+          with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
+              rows = list(csv.DictReader(f))
           expected = 27909
           if len(rows) != expected:
               raise SystemExit(f"ERROR: Expected {expected:,} rounds, found {len(rows):,}")
-
-          if rows and "global_index" in rows[0]:
-              first = rows[0].get("global_index", "").strip()
-              last = rows[-1].get("global_index", "").strip()
-              if first != "1" or last != str(expected):
-                  raise SystemExit(
-                      f"ERROR: Data 1 index range is incorrect: first={first}, last={last}"
-                  )
-
-          print(f"Data 1 verified successfully: {len(rows):,} rounds")
+          if rows and 'global_index' in rows[0]:
+              if rows[0].get('global_index', '').strip() != '1' or rows[-1].get('global_index', '').strip() != str(expected):
+                  raise SystemExit('ERROR: Data 1 index range is incorrect')
+          print(f'Data 1 verified: {len(rows):,} rounds')
           PY
 
       - name: Set up Java 17
@@ -123,18 +72,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -144,28 +88,21 @@ jobs:
       - name: Build debug APK
         shell: bash
         run: |
-          set -euo pipefail
           PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
           gradle -p "$PROJECT_ROOT" --no-daemon --stacktrace clean assembleDebug
 
       - name: Verify APK output
-        id: apk
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_ROOT="${{ steps.project.outputs.project_root }}"
-          APK="$PROJECT_ROOT/app/build/outputs/apk/debug/app-debug.apk"
-          if [[ ! -s "$APK" ]]; then
-            echo "ERROR: APK was not created or is empty: $APK"
-            exit 1
-          fi
-          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+          APK="${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk"
+          [[ -s "$APK" ]] || { echo "ERROR: APK missing or empty: $APK"; exit 1; }
           ls -lh "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FootballStudioTracker-v2.13.5-Data27909-APK
-          path: ${{ steps.apk.outputs.apk_path }}
+          name: FootballStudioTracker-v2.13.6-Data27909-APK
+          path: ${{ steps.project.outputs.project_root }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
