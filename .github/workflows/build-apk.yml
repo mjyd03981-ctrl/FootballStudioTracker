@@ -1,5 +1,4 @@
-
-name: Football Studio Tracker - Universal Android APK Build
+name: Football Studio Tracker - Universal APK Build
 
 on:
   workflow_dispatch:
@@ -22,7 +21,7 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      # 1. Checkout repository
+      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -33,14 +32,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # 3. Android SDK - corrected configuration
+      # 3. FIXED Android SDK setup
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           cmdline-tools-version: '15859902'
           packages: 'platform-tools'
+          accept-android-sdk-licenses: 'yes'
+          log-accepted-android-sdk-licenses: 'false'
 
-      # 4. Find or extract Android project
+      # 4. Find Android project or extract ZIP
       - name: Find or extract Android project
         id: project
         shell: bash
@@ -70,10 +71,8 @@ jobs:
               return settings and app_gradle and manifest
 
           candidates = [root] + sorted(
-              (
-                  p for p in root.rglob("*")
-                  if p.is_dir() and ".git" not in p.parts
-              ),
+              (p for p in root.rglob("*")
+               if p.is_dir() and ".git" not in p.parts),
               key=lambda p: (len(p.parts), str(p))
           )
 
@@ -100,20 +99,15 @@ jobs:
                       with zipfile.ZipFile(archive) as zf:
                           bad = zf.testzip()
                           if bad:
-                              print(f"Damaged ZIP: {archive}: {bad}")
+                              print(f"Damaged ZIP: {archive}")
                               continue
-
                           zf.extractall(target)
-
                   except Exception as exc:
                       print(f"ZIP error {archive}: {exc}")
                       continue
 
                   extracted = [target] + sorted(
-                      (
-                          p for p in target.rglob("*")
-                          if p.is_dir()
-                      ),
+                      (p for p in target.rglob("*") if p.is_dir()),
                       key=lambda p: (len(p.parts), str(p))
                   )
 
@@ -122,18 +116,17 @@ jobs:
                   )
 
                   if project is not None:
-                      print(f"Project found inside: {archive}")
+                      print(f"Project found in: {archive}")
                       break
 
           if project is None:
               print("Repository contents:")
-
               for p in sorted(root.rglob("*")):
                   if p.is_file() and ".git" not in p.parts:
                       print(p.relative_to(root))
 
               raise SystemExit(
-                  "ERROR: No Android project found."
+                  "ERROR: Android project not found."
               )
 
           relative = project.relative_to(root).as_posix()
@@ -141,10 +134,10 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"dir={relative}\n")
 
-          print(f"Selected project root: {relative}")
+          print(f"Selected project: {relative}")
           PY
 
-      # 5. Detect version and SDK
+      # 5. Detect project metadata
       - name: Detect project version and Android SDK
         id: metadata
         working-directory: ${{ steps.project.outputs.dir }}
@@ -193,7 +186,7 @@ jobs:
           print(f"Compile SDK: {compile_sdk}")
           PY
 
-      # 6. Install required Android platform
+      # 6. Install Android platform
       - name: Install Android platform
         shell: bash
         env:
@@ -209,23 +202,23 @@ jobs:
             "platform-tools" \
             "platforms;android-${COMPILE_SDK}"
 
-          echo "Android SDK ready."
+          echo "Android SDK installation completed."
 
-      # 7. Gradle fallback
+      # 7. Gradle fallback if wrapper does not exist
       - name: Set up fallback Gradle
         if: ${{ hashFiles(format('{0}/gradlew', steps.project.outputs.dir)) == '' }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      # 8. Prepare Gradle wrapper
+      # 8. Make wrapper executable
       - name: Make Gradle wrapper executable
         if: ${{ hashFiles(format('{0}/gradlew', steps.project.outputs.dir)) != '' }}
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: chmod +x ./gradlew
 
-      # 9. Verify project and history assets
+      # 9. Verify project assets and history
       - name: Verify project assets
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
@@ -239,12 +232,7 @@ jobs:
           from pathlib import Path
 
           assets = Path("app/src/main/assets")
-
-          files = (
-              sorted(assets.glob("*.csv"))
-              if assets.exists()
-              else []
-          )
+          files = sorted(assets.glob("*.csv")) if assets.exists() else []
 
           checked = 0
 
@@ -265,37 +253,30 @@ jobs:
                       rows = list(reader)
 
                   if not rows:
-                      raise SystemExit(
-                          f"History CSV is empty: {path}"
-                      )
+                      raise SystemExit(f"Empty history: {path}")
 
                   indexes = [
-                      int(row["global_index"])
-                      for row in rows
+                      int(row["global_index"]) for row in rows
                   ]
 
                   expected = list(
-                      range(
-                          indexes[0],
-                          indexes[0] + len(indexes)
-                      )
+                      range(indexes[0], indexes[0] + len(indexes))
                   )
 
                   if indexes != expected:
                       raise SystemExit(
-                          f"Non-consecutive indexes: {path}"
+                          f"Non-consecutive history: {path}"
                       )
 
                   print(
-                      f"Verified {path}: {len(rows)} rows "
-                      f"({indexes[0]}-{indexes[-1]})"
+                      f"Verified {path}: {len(rows)} rows"
                   )
 
                   checked += 1
 
               except ValueError as exc:
                   raise SystemExit(
-                      f"Invalid global_index in {path}: {exc}"
+                      f"Invalid history index: {exc}"
                   )
 
           if checked == 0:
@@ -304,7 +285,7 @@ jobs:
           print("Project verification completed.")
           PY
 
-      # 10. Build Debug APK
+      # 10. Build APK
       - name: Build Debug APK
         id: build
         working-directory: ${{ steps.project.outputs.dir }}
@@ -332,7 +313,7 @@ jobs:
               2>&1 | tee build-output.log
           fi
 
-      # 11. Find and verify APK
+      # 11. Find APK
       - name: Find and verify APK
         id: apk
         if: success()
@@ -346,10 +327,7 @@ jobs:
 
           if [ -z "$APK" ] || [ ! -s "$APK" ]; then
             echo "ERROR: APK not found."
-
-            find app/build/outputs \
-              -maxdepth 6 -type f -print || true
-
+            find app/build/outputs -type f -print || true
             exit 1
           fi
 
