@@ -1,259 +1,89 @@
-name: Football Studio Tracker - Universal Android APK Build
+name: Build Football Studio Tracker APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - '**'
-      - '!.git/**'
+      - "**.zip"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
 
-concurrency:
-  group: football-studio-universal-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Locate, verify and build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
 
-      # Accepts either:
-      # 1) Android project files committed directly to the repository, or
-      # 2) Any ZIP filename containing the Android project.
-      # It also supports ZIPs with one or more enclosing folders.
-      - name: Find or extract Android project
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Locate uploaded project ZIP (prefer newest ZIP over stale folders)
         id: project
         shell: bash
         run: |
-          set -euo pipefail
-
           python3 - <<'PY'
-          import os
-          import zipfile
+          import os, zipfile
           from pathlib import Path
-
-          root = Path.cwd()
-
-          def is_project(path: Path) -> bool:
-              settings = (path / "settings.gradle.kts").is_file() or (path / "settings.gradle").is_file()
-              app_gradle = (path / "app" / "build.gradle.kts").is_file() or (path / "app" / "build.gradle").is_file()
-              manifest = (path / "app" / "src" / "main" / "AndroidManifest.xml").is_file()
-              return settings and app_gradle and manifest
-
-          # First prefer a project already checked into the repository.
-          candidates = [root] + sorted(
-              (p for p in root.rglob("*") if p.is_dir() and ".git" not in p.parts),
-              key=lambda p: (len(p.parts), str(p))
+          root = Path(".").resolve()
+          archives = sorted(
+              [p for p in root.rglob("*.zip") if ".git" not in p.parts],
+              key=lambda p: (p.stat().st_mtime, str(p)),
+              reverse=True
           )
-          project = next((p for p in candidates if is_project(p)), None)
-
-          # Otherwise inspect every ZIP, regardless of its filename.
-          if project is None:
-              zip_files = sorted(
-                  p for p in root.rglob("*")
-                  if p.is_file() and p.suffix.lower() == ".zip" and ".git" not in p.parts
-              )
-              extraction_root = root / "_universal_project_extract"
-              extraction_root.mkdir(exist_ok=True)
-
-              for index, archive in enumerate(zip_files):
-                  target = extraction_root / f"archive_{index}"
-                  target.mkdir(parents=True, exist_ok=True)
-                  try:
-                      with zipfile.ZipFile(archive) as zf:
-                          bad = zf.testzip()
-                          if bad:
-                              print(f"Skipping damaged ZIP {archive}: {bad}")
-                              continue
-                          zf.extractall(target)
-                  except Exception as exc:
-                      print(f"Skipping unreadable ZIP {archive}: {exc}")
-                      continue
-
-                  extracted_candidates = [target] + sorted(
-                      (p for p in target.rglob("*") if p.is_dir()),
-                      key=lambda p: (len(p.parts), str(p))
-                  )
-                  project = next((p for p in extracted_candidates if is_project(p)), None)
-                  if project is not None:
-                      print(f"Android project found inside: {archive}")
-                      break
-
-          if project is None:
-              print("Repository file listing:")
-              for p in sorted(root.rglob("*")):
-                  if p.is_file() and ".git" not in p.parts:
-                      print(p.relative_to(root))
-              raise SystemExit(
-                  "ERROR: No Android project found. Upload project files directly "
-                  "or upload a ZIP containing settings.gradle(.kts), app/build.gradle(.kts), "
-                  "and app/src/main/AndroidManifest.xml."
-              )
-
-          relative = project.relative_to(root).as_posix()
-          if relative == ".":
-              relative = "."
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              f.write(f"dir={relative}\n")
-          print(f"Selected Android project root: {relative}")
-          PY
-
-      - name: Detect project version and Android SDK
-        id: metadata
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-
-          app_file = Path("app/build.gradle.kts")
-          if not app_file.exists():
-              app_file = Path("app/build.gradle")
-          text = app_file.read_text(encoding="utf-8")
-
-          version_name = re.search(r'versionName\s*(?:=\s*)?["\']([^"\']+)["\']', text)
-          version_code = re.search(r'versionCode\s*(?:=\s*)?(\d+)', text)
-          compile_sdk = re.search(r'compileSdk\s*(?:=\s*)?(\d+)', text)
-
-          # Keep building even if a project uses a computed version; provide safe labels.
-          name = version_name.group(1) if version_name else "unspecified"
-          code = version_code.group(1) if version_code else "unspecified"
-          sdk = compile_sdk.group(1) if compile_sdk else "35"
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              f.write(f"version_name={name}\n")
-              f.write(f"version_code={code}\n")
-              f.write(f"compile_sdk={sdk}\n")
-
-          print(f"Detected versionName={name}, versionCode={code}, compileSdk={sdk}")
-          PY
-
-      - name: Install Android platform
-        shell: bash
-        env:
-          COMPILE_SDK: ${{ steps.metadata.outputs.compile_sdk }}
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-${COMPILE_SDK}"
-
-      # Use the project's Gradle Wrapper whenever it exists.
-      # For projects without a wrapper, use Gradle 8.9 as a compatible fallback.
-      - name: Set up fallback Gradle
-        if: ${{ hashFiles(format('{0}/gradlew', steps.project.outputs.dir)) == '' }}
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Make Gradle wrapper executable
-        if: ${{ hashFiles(format('{0}/gradlew', steps.project.outputs.dir)) != '' }}
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: chmod +x ./gradlew
-
-      - name: Verify project assets
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f app/src/main/AndroidManifest.xml
-
-          # Verify any bundled sequential history CSV without hardcoding its filename
-          # or round count. If no such CSV exists, report it but do not block other projects.
-          python3 - <<'PY'
-          import csv
-          from pathlib import Path
-
-          assets = Path("app/src/main/assets")
-          files = sorted(assets.glob("*.csv")) if assets.exists() else []
-          checked = 0
-
-          for path in files:
+          selected = None
+          out = root / "_uploaded_android_project"
+          out.mkdir(exist_ok=True)
+          for archive in archives:
+              target = out / archive.stem
+              target.mkdir(parents=True, exist_ok=True)
               try:
-                  with path.open(newline="", encoding="utf-8-sig") as f:
-                      reader = csv.DictReader(f)
-                      if not reader.fieldnames or "global_index" not in reader.fieldnames:
+                  with zipfile.ZipFile(archive) as z:
+                      if z.testzip() is not None:
                           continue
-                      rows = list(reader)
-                  if not rows:
-                      raise SystemExit(f"History CSV is empty: {path}")
-                  indexes = [int(row["global_index"]) for row in rows]
-                  if indexes != list(range(indexes[0], indexes[0] + len(indexes))):
-                      raise SystemExit(f"Non-consecutive global_index values in {path}")
-                  print(f"Verified {path}: {len(rows)} consecutive rows ({indexes[0]}-{indexes[-1]})")
-                  checked += 1
-              except ValueError as exc:
-                  raise SystemExit(f"Invalid global_index in {path}: {exc}")
+                      z.extractall(target)
+              except Exception as e:
+                  print(f"Skipping {archive}: {e}")
+                  continue
+              candidates = [target] + [p for p in target.rglob("*") if p.is_dir()]
+              for candidate in candidates:
+                  if (candidate / "settings.gradle.kts").exists() and (candidate / "app/build.gradle.kts").exists():
+                      selected = candidate
+                      break
+              if selected:
+                  print(f"Using uploaded project archive: {archive}")
+                  break
 
-          if checked == 0:
-              print("No global_index history CSV detected; continuing without a CSV-specific check.")
+          if selected is None:
+              candidates = [root] + [p for p in root.rglob("*") if p.is_dir() and ".git" not in p.parts]
+              selected = next((p for p in candidates if (p/"settings.gradle.kts").exists() and (p/"app/build.gradle.kts").exists()), None)
+
+          if selected is None:
+              raise SystemExit("No Android Gradle project found in uploaded ZIPs or repository files.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"project_dir={selected}\\n")
+          print("Project directory:", selected)
           PY
 
-      - name: Build Debug APK
-        id: build
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -o pipefail
-          if [ -x ./gradlew ]; then
-            ./gradlew --no-daemon --stacktrace --info --warning-mode all --console=plain clean assembleDebug 2>&1 | tee build-output.log
-          else
-            gradle --no-daemon --stacktrace --info --warning-mode all --console=plain clean assembleDebug 2>&1 | tee build-output.log
-          fi
+      - name: Build debug APK
+        run: gradle -p "${{ steps.project.outputs.project_dir }}" :app:assembleDebug
 
-      - name: Find and verify APK
-        id: apk
-        if: success()
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find app/build/outputs/apk -type f -name '*.apk' | sort | head -n 1)"
-          if [ -z "$APK" ] || [ ! -s "$APK" ]; then
-            echo "ERROR: Gradle succeeded but no APK was found."
-            find app/build/outputs -maxdepth 6 -type f -print || true
-            exit 1
-          fi
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK ready: $APK"
-          ls -lh "$APK"
-
-      - name: Upload APK artifact
-        if: success()
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FootballStudioTracker-${{ steps.metadata.outputs.version_name }}-APK
-          path: ${{ steps.project.outputs.dir }}/${{ steps.apk.outputs.path }}
+          name: FootballStudioTracker-v2.24.28-UI-Only-APK
+          path: ${{ steps.project.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload build diagnostics
-        if: always() && steps.build.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: FootballStudioTracker-Build-Diagnostics-${{ github.run_number }}
-          path: |
-            ${{ steps.project.outputs.dir }}/build-output.log
-            ${{ steps.project.outputs.dir }}/app/build/reports/**
-            ${{ steps.project.outputs.dir }}/app/build/outputs/logs/**
-          if-no-files-found: warn
-          retention-days: 30
