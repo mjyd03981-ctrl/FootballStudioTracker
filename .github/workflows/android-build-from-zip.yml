@@ -45,14 +45,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          archives=( *.zip )
-          if [ "${#archives[@]}" -ne 1 ]; then
-            echo "Expected exactly one project ZIP in repository root; found ${#archives[@]}."
-            printf '%s\n' "${archives[@]}"
-            exit 1
+          PREFERRED="MyBotGold_v2.24.84_RoundAudit_Data99303_GitHubFix.zip"
+          if [ -f "$PREFERRED" ]; then
+            ARCHIVE="$PREFERRED"
+          else
+            shopt -s nullglob
+            archives=( *RoundAudit*Data99303*.zip )
+            if [ "${#archives[@]}" -ne 1 ]; then
+              echo "Upload $PREFERRED to the repository root. Found ${#archives[@]} matching RoundAudit/Data99303 ZIP files."
+              printf '%s\n' "${archives[@]}"
+              exit 1
+            fi
+            ARCHIVE="${archives[0]}"
           fi
-          ARCHIVE="${archives[0]}"
           mkdir -p extracted
           unzip -q "$ARCHIVE" -d extracted
           SETTINGS_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
