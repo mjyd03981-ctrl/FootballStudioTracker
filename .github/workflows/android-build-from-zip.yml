@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,87 +22,77 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # GitHub-hosted Ubuntu runners already include the Android SDK.
-      # Avoid the deprecated SDK package "tools"; it no longer exists in current repositories.
-      - name: Configure preinstalled Android SDK
-        id: android
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          test -d "$SDK_ROOT" || { echo "Android SDK not found at $SDK_ROOT"; exit 1; }
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
-          test -n "$SDKMANAGER" || { echo "sdkmanager not found under $SDK_ROOT/cmdline-tools"; exit 1; }
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          echo "Android SDK configured at $SDK_ROOT"
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
-      - name: Extract Android project ZIP
-        id: extract
+      - name: Find and extract complete project ZIP
+        id: project
         shell: bash
         run: |
           set -euo pipefail
-          PREFERRED="MyBotGold_v2.24.84_RoundAudit_Data99303_GitHubFix.zip"
-          if [ -f "$PREFERRED" ]; then
-            ARCHIVE="$PREFERRED"
-          else
-            shopt -s nullglob
-            archives=( *RoundAudit*Data99303*.zip )
-            if [ "${#archives[@]}" -ne 1 ]; then
-              echo "Upload $PREFERRED to the repository root. Found ${#archives[@]} matching RoundAudit/Data99303 ZIP files."
-              printf '%s\n' "${archives[@]}"
-              exit 1
-            fi
-            ARCHIVE="${archives[0]}"
+          mkdir -p "$RUNNER_TEMP/project_candidates"
+          found=""
+          while IFS= read -r -d '' archive; do
+            echo "Checking archive: $archive"
+            unzip -tq "$archive" >/dev/null 2>&1 || { echo "Skipping damaged ZIP"; continue; }
+            dest="$RUNNER_TEMP/project_candidates/$(basename "$archive" .zip)"
+            mkdir -p "$dest"
+            unzip -q "$archive" -d "$dest"
+            while IFS= read -r -d '' settings; do
+              candidate="$(dirname "$settings")"
+              if [[ -f "$candidate/app/src/main/AndroidManifest.xml" &&
+                    ( -f "$candidate/app/build.gradle.kts" || -f "$candidate/app/build.gradle" ) &&
+                    -f "$candidate/app/src/main/java/com/example/footballstudiotracker/PaperBot.kt" &&
+                    -f "$candidate/app/src/main/assets/Data1_95511.csv" ]]; then
+                found="$candidate"
+                break 2
+              fi
+            done < <(find "$dest" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print0)
+          done < <(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -iname '*.zip' -print0)
+          if [[ -z "$found" ]]; then
+            echo "No valid MyBotGold Android project ZIP found."
+            find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -printf '%P\\n' | sort
+            exit 1
           fi
-          mkdir -p extracted
-          unzip -q "$ARCHIVE" -d extracted
-          SETTINGS_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
-          test -n "$SETTINGS_FILE" || { echo "settings.gradle.kts not found inside ZIP"; exit 1; }
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
-            WRAPPER_SCRIPT="$(find extracted -maxdepth 4 -type f -name '*-gradlew' -print -quit)"
-            test -n "$WRAPPER_SCRIPT" || { echo "Gradle wrapper script not found"; exit 1; }
-            cp "$WRAPPER_SCRIPT" "$PROJECT_DIR/gradlew"
-          fi
-          test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.jar" || { echo "Gradle wrapper JAR missing"; exit 1; }
-          test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties" || { echo "Gradle wrapper properties missing"; exit 1; }
-          chmod +x "$PROJECT_DIR/gradlew"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Using project at $PROJECT_DIR"
+          echo "dir=$found" >> "$GITHUB_OUTPUT"
+          echo "Selected project: $found"
 
-      - name: Verify Data 1
+      - name: Verify Data 1 and project essentials
+        working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_DIR="${{ steps.extract.outputs.project_dir }}"
-          DATA_FILE="$PROJECT_DIR/app/src/main/assets/Data1_95511.csv"
-          test -f "$DATA_FILE" || { echo "Data 1 asset missing: $DATA_FILE"; exit 1; }
-          ROWS="$(wc -l < "$DATA_FILE")"
-          test "$ROWS" -eq 99304 || { echo "Expected 99,303 data rows plus header; found $((ROWS-1))"; exit 1; }
-          echo "Verified Data 1: 99,303 rounds"
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+          p=Path("app/src/main/assets/Data1_95511.csv")
+          with p.open(encoding="utf-8-sig", newline="") as f:
+              rows=list(csv.DictReader(f))
+          assert len(rows)==99303, f"Expected 99303 rounds, got {len(rows)}"
+          for i,row in enumerate(rows,1):
+              assert int(row["global_index"])==i, f"Sequence error at {i}"
+              assert row["color_en"].strip().lower() in {"red","blue","yellow"}, f"Invalid color at {i}"
+          print("Data 1 verified: 99,303 sequential rounds.")
+          PY
+          grep -q 'HISTORICAL_DATA_VERSION = 27' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
+          ! grep -q '95511' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
+          test -f gradle/wrapper/gradle-wrapper.jar
+          test -f gradle/wrapper/gradle-wrapper.properties
+          chmod +x gradlew
 
       - name: Run unit tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "${{ steps.extract.outputs.project_dir }}"
-          ./gradlew testDebugUnitTest --no-daemon
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "${{ steps.extract.outputs.project_dir }}"
-          ./gradlew assembleDebug --no-daemon
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload debug APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyBotGold-v2.24.84-RoundAudit-Data99303-debug-apk
-          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
+          name: MyBotGold-v2.24.84-Data99303-debug
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
