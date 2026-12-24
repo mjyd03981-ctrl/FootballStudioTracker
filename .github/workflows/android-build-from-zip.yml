@@ -109,7 +109,8 @@ jobs:
           print("Data 1 verified: 99,303 consecutive rounds.")
           PY
           grep -q 'HISTORICAL_DATA_VERSION = 27' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
-          ! grep -q '95511' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
+          grep -q 'context.assets.open("Data1_95511.csv")' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
+          grep -q '99303' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
           if [[ -f ./gradlew ]]; then
             chmod 755 ./gradlew
             echo "Gradle wrapper launcher found."
