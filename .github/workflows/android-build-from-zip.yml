@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT="${{ steps.project.outputs.dir }}"
+          export PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
           import os
