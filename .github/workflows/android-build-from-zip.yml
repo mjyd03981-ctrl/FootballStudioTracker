@@ -236,6 +236,18 @@ jobs:
           cd "${{ steps.project.outputs.dir }}"
           if [[ -f ./gradlew ]]; then ./gradlew testDebugUnitTest --no-daemon --stacktrace; else gradle testDebugUnitTest --no-daemon --stacktrace; fi
 
+      - name: Diagnose failed unit tests
+        if: always()
+        shell: bash
+        run: |
+          PROJECT="${{ steps.project.outputs.dir }}"
+          echo "=== JUNIT FAILURE DETAILS ==="
+          find "$PROJECT/app/build/test-results/testDebugUnitTest" -name "*.xml" -type f -maxdepth 1 -print -exec cat {} \; 2>/dev/null || true
+          echo "=== TEST SOURCE AROUND FAILING LINES ==="
+          sed -n '275,310p;585,650p' "$PROJECT/app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt" 2>/dev/null || true
+          echo "=== TAP WALLET DIRECTION IMPLEMENTATION ==="
+          grep -R -n -E 'fun (setStageDirection|setAllStageDirections|isReverseForStage|entryDirectionForStage)|stage_direction' "$PROJECT/app/src/main/java" 2>/dev/null | head -100 || true
+
       - name: Build debug APK
         shell: bash
         run: |
