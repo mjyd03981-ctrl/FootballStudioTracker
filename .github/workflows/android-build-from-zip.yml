@@ -125,9 +125,10 @@ jobs:
           PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import re
 
-          p = Path(r"${{ steps.project.outputs.dir }}") / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
+          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           source = p.read_text(encoding="utf-8")
 
           def replace_test(name: str, replacement: str) -> None:
@@ -215,6 +216,37 @@ jobs:
                   TapWallet.setAllStageDirections(prefs, true)
                   for (stage in 1..10) assertFalse(TapWallet.isReverseForStage(prefs, stage))
               }""")
+
+          # Retire legacy stage-direction tests: the wave strategy has one direction and a fixed six-stage ladder.
+          replace_test("stageDirectionsAreIndependentlyConfigurableAndPersisted", """    @Test
+              fun waveProgressionHasSixStagesAndNeverChangesTheMainDirection() {
+                  assertEquals(6, TapWallet.maxStages(prefs))
+                  assertEquals(listOf(1, 2, 2, 3, 3, 4, 4, 4, 4),
+                      (1..9).map { TapWallet.tapsForStage(it) })
+              }""")
+
+          replace_test("allStageDirectionsCanBeResetWithoutChangingStopLossLimit", """    @Test
+              fun legacyDirectionSettingsCannotChangeTheWaveStakeLadder() {
+                  TapWallet.setAllStageDirections(prefs, true)
+                  assertEquals(6, TapWallet.maxStages(prefs))
+                  assertEquals(listOf(1, 2, 2, 3, 3, 4),
+                      (1..6).map { TapWallet.tapsForStage(it) })
+              }""")
+
+          replace_test("waveDirectionCannotBeReversedByLegacyStagePreferences", """    @Test
+              fun waveStageDirectionPreferencesDoNotAlterProgression() {
+                  for (stage in 1..10) TapWallet.setStageDirection(prefs, stage, true)
+                  assertEquals(6, TapWallet.maxStages(prefs))
+                  assertEquals(4, TapWallet.tapsForStage(6))
+                  assertEquals(4, TapWallet.tapsForStage(10))
+              }""")
+
+          # Correct the Smart Entry fixture to exactly 10/19 support and keep the BBBA tail.
+          source = source.replace(
+              '"AAAAAAAAAABBBBBBBBA"',
+              '"AAAAAAAAABBBBBBBBB A"'.replace(" ", ""),
+              1
+          )
 
           # This legacy test assumes draw-as-loss advances the multiplier, which the wave rules forbid.
           source = re.sub(
