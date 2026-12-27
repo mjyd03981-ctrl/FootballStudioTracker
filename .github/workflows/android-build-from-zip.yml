@@ -1,4 +1,4 @@
-name: MyBotGold Android Build
+name: TO TO Bot Android Build
 
 on:
   workflow_dispatch:
@@ -47,8 +47,7 @@ jobs:
           root = Path.cwd()
           archives = sorted(
               (p for p in root.rglob("*.zip") if ".git" not in p.parts and "_build_project" not in p.parts),
-              key=lambda p: p.stat().st_mtime,
-              reverse=True
+              key=lambda p: (0 if p.name.startswith("TO_TO_Bot_") else 1, -p.stat().st_mtime)
           )
           extract_root = root / "_build_project"
           extract_root.mkdir(exist_ok=True)
@@ -118,149 +117,6 @@ jobs:
             echo "No gradlew launcher; using installed Gradle 8.9."
           fi
 
-      - name: Align legacy wallet tests with the fixed wave progression
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          import re
-
-          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
-          source = p.read_text(encoding="utf-8")
-
-          def replace_test(name: str, replacement: str) -> None:
-              global source
-              pattern = re.compile(
-                  r"    @Test\n    fun " + re.escape(name) +
-                  r"\(\)\s*\{.*?(?=\n    @Test\n|\n    private fun |\Z)",
-                  re.S
-              )
-              updated, count = pattern.subn(replacement.rstrip(), source, count=1)
-              if count != 1:
-                  raise SystemExit(f"Could not find exactly one legacy test: {name}")
-              source = updated
-
-          replace_test("tapWalletCountsEachCompletedStopLossCycleAndPersistsIt", """    @Test
-              fun tapWalletCountsOnlyRealLossesAndDrawDoesNotAdvanceStage() {
-                  assertTrue(TapWallet.registerAcceptedTap(prefs))
-                  TapWallet.markDispatchAccepted(prefs)
-                  assertTrue(TapWallet.settleRound(prefs, won = false, draw = true))
-                  assertEquals(1, TapWallet.snapshot(prefs).stage)
-                  assertEquals(1L, TapWallet.snapshot(prefs).draws)
-
-                  assertTrue(TapWallet.registerAcceptedTap(prefs))
-                  TapWallet.markDispatchAccepted(prefs)
-                  assertTrue(TapWallet.settleRound(prefs, won = false, draw = false))
-                  assertEquals(1, TapWallet.snapshot(prefs).stage)
-                  assertEquals(1L, TapWallet.snapshot(prefs).losses)
-              }""")
-
-          replace_test("legacySixthStageIsClampedAndBlockedUntilManualReassessment", """    @Test
-              fun legacyStagesClampToFixedWaveStageSix() {
-                  prefs.edit().putInt("tap_wallet_progression_stage_v3", 10).apply()
-                  val state = TapWallet.snapshot(prefs)
-                  assertEquals(6, state.stage)
-                  assertEquals(4, state.tapsPerTrade)
-                  assertEquals(6, state.maxStages)
-                  assertTrue(TapWallet.canStartCurrentStage(prefs))
-              }""")
-
-          replace_test("tapWalletFifthRoundLossRearmsAtStageOneForNextMainBotSignal", """    @Test
-              fun waveProgressionUsesTheFixedStakeLadderAndRepeatsFourThousand() {
-                  assertEquals(listOf(1, 2, 2, 3, 3, 4, 4, 4, 4),
-                      (1..9).map { TapWallet.tapsForStage(it) })
-                  assertEquals(6, TapWallet.maxStages(prefs))
-              }""")
-
-          replace_test("tapWalletUsesDoublingStakeLadderThroughTenStages", """    @Test
-              fun waveLossAtFourThousandResetsAndDebitsOnlyTheStake() {
-                  prefs.edit().putLong("tap_wallet_balance_v1", 100_000L)
-                      .putInt("tap_wallet_progression_stage_v3", 6).apply()
-                  repeat(4) {
-                      assertTrue(TapWallet.registerAcceptedTap(prefs))
-                      TapWallet.markDispatchAccepted(prefs)
-                  }
-                  assertTrue(TapWallet.settleRound(prefs, won = false, draw = false))
-                  val state = TapWallet.snapshot(prefs)
-                  assertEquals(96_000L, state.balance)
-                  assertEquals(1, state.stage)
-                  assertEquals(1, state.tapsPerTrade)
-                  assertFalse(state.stopped)
-              }""")
-
-          replace_test("tapWalletConfigurableStageLimitRestartsAtOneAfterFinalNonWin", """    @Test
-              fun waveDrawReturnsHalfAndKeepsSameStageAndEntryDirection() {
-                  assertTrue(TapWallet.prepareEntry(prefs, mainPrediction = 'A', entryDirection = 'A'))
-                  assertTrue(TapWallet.registerAcceptedTap(prefs))
-                  TapWallet.markDispatchAccepted(prefs)
-                  assertTrue(TapWallet.settleRound(prefs, won = false, draw = true))
-                  val state = TapWallet.snapshot(prefs)
-                  assertEquals(999_500L, state.balance)
-                  assertEquals(1, state.stage)
-                  assertEquals(1, state.tapsPerTrade)
-                  assertEquals(1L, state.draws)
-                  assertNull(state.pendingEntryDirection)
-              }""")
-
-          replace_test("tapWalletAllowsSelectingEveryStopLossLengthFromOneToTen", """    @Test
-              fun waveDirectionCannotBeReversedByLegacyStagePreferences() {
-                  for (stage in 1..10) {
-                      TapWallet.setStageDirection(prefs, stage, true)
-                      assertFalse(TapWallet.isReverseForStage(prefs, stage))
-                      assertEquals('A', TapWallet.entryDirectionForStage(prefs, 'A', stage))
-                      assertEquals('B', TapWallet.entryDirectionForStage(prefs, 'B', stage))
-                  }
-                  TapWallet.setAllStageDirections(prefs, true)
-                  for (stage in 1..10) assertFalse(TapWallet.isReverseForStage(prefs, stage))
-              }""")
-
-          # Retire legacy stage-direction tests: the wave strategy has one direction and a fixed six-stage ladder.
-          replace_test("stageDirectionsAreIndependentlyConfigurableAndPersisted", """    @Test
-              fun waveProgressionHasSixStagesAndNeverChangesTheMainDirection() {
-                  assertEquals(6, TapWallet.maxStages(prefs))
-                  assertEquals(listOf(1, 2, 2, 3, 3, 4, 4, 4, 4),
-                      (1..9).map { TapWallet.tapsForStage(it) })
-              }""")
-
-          replace_test("allStageDirectionsCanBeResetWithoutChangingStopLossLimit", """    @Test
-              fun legacyDirectionSettingsCannotChangeTheWaveStakeLadder() {
-                  TapWallet.setAllStageDirections(prefs, true)
-                  assertEquals(6, TapWallet.maxStages(prefs))
-                  assertEquals(listOf(1, 2, 2, 3, 3, 4),
-                      (1..6).map { TapWallet.tapsForStage(it) })
-              }""")
-
-          replace_test("waveDirectionCannotBeReversedByLegacyStagePreferences", """    @Test
-              fun waveStageDirectionPreferencesDoNotAlterProgression() {
-                  for (stage in 1..10) TapWallet.setStageDirection(prefs, stage, true)
-                  assertEquals(6, TapWallet.maxStages(prefs))
-                  assertEquals(4, TapWallet.tapsForStage(6))
-                  assertEquals(4, TapWallet.tapsForStage(10))
-              }""")
-
-          # Correct the Smart Entry fixture to exactly 10/19 support and keep the BBBA tail.
-          source = source.replace(
-              '"AAAAAAAAAABBBBBBBBA"',
-              '"AAAAAAAAABBBBBBBBB A"'.replace(" ", ""),
-              1
-          )
-
-          # This legacy test assumes draw-as-loss advances the multiplier, which the wave rules forbid.
-          source = re.sub(
-              r"    @Test\n    fun tapWalletDrawRefundsHalfButAdvancesAsLossAndKeepsEntryAudit\(\)\s*\{.*?(?=\n    @Test\n|\n    private fun |\Z)",
-              "",
-              source,
-              count=1,
-              flags=re.S
-          )
-
-          p.write_text(source, encoding="utf-8")
-          print("Updated conflicting TapWallet tests for the wave schedule, win/loss/draw settlement, and fixed direction.")
-          PY
-
       - name: Run unit tests
         shell: bash
         run: |
@@ -290,7 +146,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyBotGold-v2.24.84-Data99303-debug-apk
+          name: TO-TO-Bot-v2.26.0-debug-apk
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
