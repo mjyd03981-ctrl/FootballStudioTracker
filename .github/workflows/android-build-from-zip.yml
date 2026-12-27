@@ -164,10 +164,13 @@ jobs:
             }
           '''
           # Match the exact existing function while preserving Kotlin indentation.
-          start = source.index("    /** A win starts a fresh four-pair observation cycle;")
-          end = source.index("\n    fun reset(prefs: SharedPreferences)", start)
-          source = source[:start] + new.rstrip() + source[end:]
-          strategy.write_text(source, encoding="utf-8")
+          if "drawBelongsToConsumedEntryPair" not in source:
+              start = source.index("    /** A win starts a fresh four-pair observation cycle;")
+              end = source.index("\n    fun reset(prefs: SharedPreferences)", start)
+              source = source[:start] + new.rstrip() + source[end:]
+              strategy.write_text(source, encoding="utf-8")
+          else:
+              print("TO TO continuation fix already exists in the selected ZIP.")
 
           tests = test.read_text(encoding="utf-8")
           needle = "    @Test\n    fun totoWinResetsAndLossKeepsPairThresholdReadyForNextPair() {"
