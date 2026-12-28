@@ -81,7 +81,7 @@ jobs:
               except Exception as exc:
                   print(f"Skipping {archive.name}: {exc}")
           if chosen is None:
-              raise SystemExit("No complete MyBotGold Android project ZIP found.")
+              raise SystemExit("No complete Android project ZIP found.")
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"dir={chosen}\n")
           print(f"Project directory: {chosen}")
@@ -133,15 +133,16 @@ jobs:
           s = p.read_text(encoding="utf-8")
           old = '"AAAAAAAAAABBBBBBBBA"'
           new = '"AAAAAAAAABBBBBBBBBA"'
-          if old not in s:
-              raise SystemExit("Expected outdated 11/19 Smart Entry test fixture was not found.")
-          if s.count(old) != 1:
-              raise SystemExit(f"Expected exactly one outdated fixture, found {s.count(old)}")
-          p.write_text(s.replace(old, new, 1), encoding="utf-8")
-          print("Corrected test-only fixture to 10/19 (52.63%); production app code unchanged.")
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit(f"Expected at most one outdated fixture, found {s.count(old)}")
+              p.write_text(s.replace(old, new, 1), encoding="utf-8")
+              print("Corrected outdated test-only Smart Entry fixture.")
+          else:
+              print("Smart Entry test fixture already current; no change needed.")
           PY
 
-      - name: Remove stray quote from Kotlin test source
+      - name: Remove stray quote from Kotlin test source (if present)
         shell: bash
         run: |
           set -euo pipefail
@@ -152,11 +153,14 @@ jobs:
           p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
           bad = [i for i, line in enumerate(lines) if line.strip() == "'"]
-          if len(bad) != 1:
-              raise SystemExit(f"Expected exactly one stray quote-only line; found {len(bad)}")
-          del lines[bad[0]]
-          p.write_text("".join(lines), encoding="utf-8")
-          print(f"Removed stray quote-only line at original line {bad[0] + 1}.")
+          if len(bad) > 1:
+              raise SystemExit(f"Found multiple stray quote-only lines: {len(bad)}")
+          if bad:
+              del lines[bad[0]]
+              p.write_text("".join(lines), encoding="utf-8")
+              print(f"Removed stray quote-only line at original line {bad[0] + 1}.")
+          else:
+              print("No stray quote-only line found; source is already clean.")
           PY
 
       - name: Run unit tests
@@ -188,7 +192,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: EMI-GOLD-AI-debug-apk
+          name: TO-TO-Bot-debug-apk
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
