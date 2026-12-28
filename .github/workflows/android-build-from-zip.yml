@@ -141,6 +141,24 @@ jobs:
           print("Corrected test-only fixture to 10/19 (52.63%); production app code unchanged.")
           PY
 
+      - name: Remove stray quote from Kotlin test source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
+          lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+          bad = [i for i, line in enumerate(lines) if line.strip() == "'"]
+          if len(bad) != 1:
+              raise SystemExit(f"Expected exactly one stray quote-only line; found {len(bad)}")
+          del lines[bad[0]]
+          p.write_text("".join(lines), encoding="utf-8")
+          print(f"Removed stray quote-only line at original line {bad[0] + 1}.")
+          PY
+
       - name: Run unit tests
         shell: bash
         run: |
