@@ -1,4 +1,4 @@
-name: TO TO Bot Android Build
+name: EMI GOLD AI Android Build
 
 on:
   workflow_dispatch:
@@ -31,6 +31,10 @@ jobs:
         with:
           packages: "platform-tools"
 
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
       - name: Install Gradle fallback
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -47,7 +51,7 @@ jobs:
           root = Path.cwd()
           archives = sorted(
               (p for p in root.rglob("*.zip") if ".git" not in p.parts and "_build_project" not in p.parts),
-              key=lambda p: (0 if p.name.startswith("TO_TO_Bot_") else 1, -p.stat().st_mtime)
+              key=lambda p: (0 if p.name == "EMI_GOLD_AI_v2.25.4_PROFIT_REST_FIX.zip" else 1 if p.name == "EMI_GOLD_AI_v2.25.4_INDEPENDENT_DUAL_TAP.zip" else 2, -p.stat().st_mtime)
           )
           extract_root = root / "_build_project"
           extract_root.mkdir(exist_ok=True)
@@ -117,105 +121,6 @@ jobs:
             echo "No gradlew launcher; using installed Gradle 8.9."
           fi
 
-      - name: Fix TO TO continuation after draw or loss
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          root = Path(os.environ["PROJECT"])
-          strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
-          test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
-          source = strategy.read_text(encoding="utf-8")
-          old = '''    /** A win starts a fresh four-pair observation cycle; a non-win allows the next pair to retry. */
-              fun onSettlement(prefs: SharedPreferences, result: String) {
-                  if (result == "WIN") {
-                      reset(prefs)
-                  } else {
-                      prefs.edit().putBoolean(KEY_ARMED, true).apply()
-                  }
-              }
-          '''
-          new = '''    /**
-             * A win starts a fresh observation cycle. A loss or draw keeps the completed-pair
-             * count and re-arms the next pair. The entry pair itself is consumed; when its
-             * settlement is a draw, consume that adjacent draw with the entry pair rather
-             * than letting it pair with the next colour and corrupt the following TO TO.
-             */
-            fun onSettlement(prefs: SharedPreferences, result: String) {
-                if (result == "WIN") {
-                    reset(prefs)
-                    return
-                }
-
-                val runColor = prefs.getString(KEY_RUN_COLOR, "")?.firstOrNull()
-                val runLength = prefs.getInt(KEY_RUN_LENGTH, 0)
-                val drawBelongsToConsumedEntryPair = result == "DRAW_HALF_REFUND" &&
-                    (runColor == 'A' || runColor == 'B') && runLength >= 3
-
-                prefs.edit()
-                    .putBoolean(KEY_ARMED, true)
-                    .putString(KEY_RUN_COLOR, "")
-                    .putInt(KEY_RUN_LENGTH, 0)
-                    .putBoolean(KEY_PREVIOUS_DRAW, drawBelongsToConsumedEntryPair)
-                    .apply()
-            }
-          '''
-          # Match the exact existing function while preserving Kotlin indentation.
-          if "drawBelongsToConsumedEntryPair" not in source:
-              start = source.index("    /** A win starts a fresh four-pair observation cycle;")
-              end = source.index("\n    fun reset(prefs: SharedPreferences)", start)
-              source = source[:start] + new.rstrip() + source[end:]
-              strategy.write_text(source, encoding="utf-8")
-          else:
-              print("TO TO continuation fix already exists in the selected ZIP.")
-
-          tests = test.read_text(encoding="utf-8")
-          needle = "    @Test\n    fun totoWinResetsAndLossKeepsPairThresholdReadyForNextPair() {"
-          regression = '''    @Test
-            fun totoDrawAfterEntryKeepsCompletedPairsAndContinuesWithFollowingPair() {
-                TotoStrategy.setRequiredPairs(prefs, 1)
-                assertNull(TotoStrategy.onResult(prefs, 'A'))
-                assertNull(TotoStrategy.onResult(prefs, 'A'))
-                assertNull(TotoStrategy.onResult(prefs, 'B')) // confirms the first monitoring pair
-                assertEquals('B', TotoStrategy.onResult(prefs, 'B')) // entry pair
-
-                TotoStrategy.onSettlement(prefs, "DRAW_HALF_REFUND")
-                assertEquals(1, TotoStrategy.completedPairs(prefs))
-                assertNull(TotoStrategy.onResult(prefs, 'X')) // draw is consumed with the settled entry pair
-                assertNull(TotoStrategy.onResult(prefs, 'A'))
-                assertEquals('A', TotoStrategy.onResult(prefs, 'A')) // next complete pair can enter
-            }
-
-          '''
-          if "totoDrawAfterEntryKeepsCompletedPairsAndContinuesWithFollowingPair" not in tests:
-              if needle not in tests:
-                  raise SystemExit("Could not find TO TO unit-test insertion point")
-              tests = tests.replace(needle, regression + needle, 1)
-              test.write_text(tests, encoding="utf-8")
-          print("Applied TO TO draw/loss continuation fix and regression test.")
-          PY
-
-      - name: Correct Smart Entry unit-test fixture
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
-          s = p.read_text(encoding="utf-8")
-          old = '"AAAAAAAAAABBBBBBBBA"'
-          new = '"AAAAAAAAABBBBBBBBBA"'
-          if s.count(old) != 1:
-              raise SystemExit(f"Expected exactly one outdated 11/19 fixture, found {s.count(old)}")
-          p.write_text(s.replace(old, new, 1), encoding="utf-8")
-          print("Corrected test data to exactly 10/19 (52.63%) without changing app source.")
-          PY
-
       - name: Run unit tests
         shell: bash
         run: |
@@ -245,7 +150,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: TO-TO-Bot-v2.26.1-debug-apk
+          name: EMI-GOLD-AI-debug-apk
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
