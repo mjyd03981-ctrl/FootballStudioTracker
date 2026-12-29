@@ -163,6 +163,28 @@ jobs:
               print("No stray quote-only line found; source is already clean.")
           PY
 
+
+      - name: Restore missing legacy warmup guard in uploaded project
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
+          s = p.read_text(encoding="utf-8")
+          if "val warmupActive =" not in s:
+              anchor = "        val mainBefore = PaperBot.snapshot(prefs)"
+              if s.count(anchor) != 1:
+                  raise SystemExit("Could not locate the unique PaperBot result-processing insertion point.")
+              s = s.replace(anchor, "        // Legacy warmup gate is not used by this project version; keep normal result handling enabled.\\n        val warmupActive = false\\n" + anchor, 1)
+              p.write_text(s, encoding="utf-8")
+              print("Restored the missing warmupActive declaration.")
+          else:
+              print("warmupActive declaration already exists.")
+          PY
+
       - name: Run unit tests
         shell: bash
         run: |
