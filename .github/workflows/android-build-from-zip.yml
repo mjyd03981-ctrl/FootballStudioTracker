@@ -168,20 +168,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
+          export PROJECT="\${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
-          import os, re
+          import os
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
           s = p.read_text(encoding="utf-8")
-          if re.search(r"\\b(?:val|var)\\s+warmupActive\\b", s):
+          declared = any(("val warmupActive" in line or "var warmupActive" in line) for line in s.splitlines())
+          if declared:
               print("warmupActive is already declared.")
           else:
-              m = re.search(r"\\bclass\\s+CaptureService\\b[^\\{]*\\{", s)
-              if not m:
+              cls = s.find("class CaptureService")
+              pos = s.find("{", cls) if cls >= 0 else -1
+              if pos < 0:
                   raise SystemExit("CaptureService class declaration not found; refusing unsafe source edit.")
-              pos = m.end()
-              s = s[:pos] + "\\n    // Compatibility guard: this project version has no active warmup state.\\n    private val warmupActive: Boolean = false\\n" + s[pos:]
+              s = s[:pos+1] + "\n    // Compatibility guard: no active warmup state exists in this project version.\n    private val warmupActive: Boolean = false\n" + s[pos+1:]
               p.write_text(s, encoding="utf-8")
               print("Inserted missing warmupActive property in CaptureService.")
           PY
