@@ -187,6 +187,35 @@ jobs:
               print("Inserted missing warmupActive property in CaptureService.")
           PY
 
+      - name: Fix explicit Intent action receiver in movable timer handler
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
+          s = p.read_text(encoding="utf-8")
+          old = """                        val intent = Intent(this, CaptureService::class.java).apply {
+                            action = ACTION_CONTROL
+                            putExtra(EXTRA_CONTROL_ACTION, ACTION_TOGGLE_DUAL_TAP_TIMER_MOVE)
+                        }"""
+          new = """                        val intent = Intent(this, CaptureService::class.java).apply {
+                            this.action = ACTION_CONTROL
+                            putExtra(EXTRA_CONTROL_ACTION, ACTION_TOGGLE_DUAL_TAP_TIMER_MOVE)
+                        }"""
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit(f"Expected one movable-timer Intent block, found {s.count(old)}")
+              p.write_text(s.replace(old, new, 1), encoding="utf-8")
+              print("Fixed Intent.action receiver in movable timer handler.")
+          elif new in s:
+              print("Movable timer Intent.action receiver is already fixed.")
+          else:
+              raise SystemExit("Movable timer Intent block not found; refusing unsafe edit.")
+          PY
+
       - name: Run unit tests
         shell: bash
         run: |
