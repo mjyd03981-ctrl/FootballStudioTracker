@@ -164,25 +164,26 @@ jobs:
           PY
 
 
-      - name: Restore missing legacy warmup guard in uploaded project
+      - name: Restore missing warmupActive class property
         shell: bash
         run: |
           set -euo pipefail
           export PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
-          import os
+          import os, re
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
           s = p.read_text(encoding="utf-8")
-          if "val warmupActive =" not in s:
-              anchor = "        val mainBefore = PaperBot.snapshot(prefs)"
-              if s.count(anchor) != 1:
-                  raise SystemExit("Could not locate the unique PaperBot result-processing insertion point.")
-              s = s.replace(anchor, "        // Legacy warmup gate is not used by this project version; keep normal result handling enabled.\n        val warmupActive = false\n" + anchor, 1)
-              p.write_text(s, encoding="utf-8")
-              print("Restored the missing warmupActive declaration.")
+          if re.search(r"\\b(?:val|var)\\s+warmupActive\\b", s):
+              print("warmupActive is already declared.")
           else:
-              print("warmupActive declaration already exists.")
+              m = re.search(r"\\bclass\\s+CaptureService\\b[^\\{]*\\{", s)
+              if not m:
+                  raise SystemExit("CaptureService class declaration not found; refusing unsafe source edit.")
+              pos = m.end()
+              s = s[:pos] + "\\n    // Compatibility guard: this project version has no active warmup state.\\n    private val warmupActive: Boolean = false\\n" + s[pos:]
+              p.write_text(s, encoding="utf-8")
+              print("Inserted missing warmupActive property in CaptureService.")
           PY
 
       - name: Run unit tests
