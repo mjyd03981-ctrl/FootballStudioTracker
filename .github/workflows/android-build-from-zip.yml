@@ -178,7 +178,7 @@ jobs:
               anchor = "        val mainBefore = PaperBot.snapshot(prefs)"
               if s.count(anchor) != 1:
                   raise SystemExit("Could not locate the unique PaperBot result-processing insertion point.")
-              s = s.replace(anchor, "        // Legacy warmup gate is not used by this project version; keep normal result handling enabled.\\n        val warmupActive = false\\n" + anchor, 1)
+              s = s.replace(anchor, "        // Legacy warmup gate is not used by this project version; keep normal result handling enabled.\n        val warmupActive = false\n" + anchor, 1)
               p.write_text(s, encoding="utf-8")
               print("Restored the missing warmupActive declaration.")
           else:
