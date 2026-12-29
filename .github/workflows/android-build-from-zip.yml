@@ -1,4 +1,5 @@
 name: EMI GOLD AI Android Build
+# Re-trigger after hardening the Kotlin Intent receiver fix
 
 on:
   workflow_dispatch:
