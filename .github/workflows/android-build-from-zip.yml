@@ -1,5 +1,5 @@
 name: EMI GOLD AI Android Build
-# Re-trigger after hardening the Kotlin Intent receiver fix
+# Responsive overlay value sizing fix; preserve unit-test and APK checks
 
 on:
   workflow_dispatch:
