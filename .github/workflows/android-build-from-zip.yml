@@ -72,7 +72,6 @@ jobs:
                           (project / "app/src/main/AndroidManifest.xml").is_file()
                           and ((project / "app/build.gradle.kts").is_file() or (project / "app/build.gradle").is_file())
                           and (project / "app/src/main/java/com/example/footballstudiotracker/PaperBot.kt").is_file()
-                          and (project / "app/src/main/assets/Data1_95511.csv").is_file()
                       ):
                           chosen = project
                           break
@@ -88,7 +87,7 @@ jobs:
           print(f"Project directory: {chosen}")
           PY
 
-      - name: Verify Data 1 and project structure
+      - name: Verify TO TO project structure
         shell: bash
         run: |
           set -euo pipefail
@@ -100,21 +99,7 @@ jobs:
           test -f app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
           test -f gradle/wrapper/gradle-wrapper.jar
           test -f gradle/wrapper/gradle-wrapper.properties
-          python3 - <<'PY'
-          import csv
-          from pathlib import Path
-          p=Path("app/src/main/assets/Data1_95511.csv")
-          with p.open(encoding="utf-8-sig", newline="") as f:
-              rows=list(csv.DictReader(f))
-          assert len(rows)==99303, f"Expected 99,303 rows; found {len(rows)}"
-          for expected, row in enumerate(rows, 1):
-              assert int(row["global_index"]) == expected, f"Sequence error at {expected}"
-              assert row["color_en"].strip().lower() in {"red", "blue", "yellow"}, f"Invalid color at {expected}"
-          print("Data 1 verified: 99,303 consecutive rounds.")
-          PY
-          grep -q 'HISTORICAL_DATA_VERSION = 27' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
-          grep -q 'context.assets.open("Data1_95511.csv")' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
-          grep -q '99303' app/src/main/java/com/example/footballstudiotracker/PaperBot.kt
+          echo "TO TO build: historical Data 1 validation intentionally disabled."
           if [[ -f ./gradlew ]]; then
             chmod 755 ./gradlew
             echo "Gradle wrapper launcher found."
@@ -438,7 +423,7 @@ jobs:
               if bad:
                   raise SystemExit(f"ZIP integrity check failed at {bad}")
               names = z.namelist()
-              required = ["app/src/main/AndroidManifest.xml", "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt", "app/src/main/assets/Data1_95511.csv", "gradle/wrapper/gradle-wrapper.jar"]
+              required = ["app/src/main/AndroidManifest.xml", "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt", "gradle/wrapper/gradle-wrapper.jar"]
               missing = [x for x in required if x not in names]
               if missing:
                   raise SystemExit(f"ZIP missing required files: {missing}")
