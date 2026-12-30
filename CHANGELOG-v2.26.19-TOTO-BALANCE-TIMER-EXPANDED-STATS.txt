@@ -1,0 +1,12 @@
+TO TO v2.26.19 - Balance / Timer Header and Expanded Statistics
+
+- Removed the TO TO title and monitoring badge from the floating panel.
+- Moved balance to the top row beside the 14-minute countdown.
+- Expanded and separated win, loss, and draw counters for larger values.
+- Kept taps, stop-hit count, and pair progress/circles.
+- Pair circles are still rendered only for the selected required-pair count.
+- Main dashboard window remains NOT_TOUCHABLE so game touches pass through.
+- Added pinch scaling through a small dedicated invisible gesture zone and single-finger movement through a small invisible drag zone. Those two small gesture zones receive touch; the rest of the screen remains touch-through.
+- Kept scale persistence in tracker preferences.
+
+Build validation: pending Gradle/GitHub Actions execution.
