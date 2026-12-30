@@ -366,20 +366,19 @@ jobs:
           import os
           p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           s = p.read_text(encoding="utf-8")
-          replacements = {
-              '        // AXA during an active progression contains no exact pair, so it must\\n        // preserve the accumulated pair count without consuming the next retry.\\n        "AXA".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(1, TotoStrategy.completedPairs(prefs))':
-              '        // The first A after AA is the third consecutive A, so the new rule resets the pair cycle.\\n        "AXA".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))',
-              '        "B X B".replace(" ", "").forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(1, TotoStrategy.completedPairs(prefs))':
-              '        // The first B after BB is the third consecutive B, so the pair cycle resets.\\n        "B X B".replace(" ", "").forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))'
-          }
-          for old, new in replacements.items():
-              if old in s:
-                  s = s.replace(old, new, 1)
-                  print("Updated an outdated TO TO expectation for the three-identical-results reset.")
-              elif new in s:
-                  print("TO TO triple-reset expectation already current.")
+          import re
+          patterns = [
+              (r'("AXA"\\.forEach \\{ TotoStrategy\\.onResult\\(prefs, it\\) \\}\\n\\s*assertEquals\\()1(, TotoStrategy\\.completedPairs\\(prefs\\)\\))', "AXA"),
+              (r'("B X B"\\.replace\\(" ", ""\\)\\.forEach \\{ TotoStrategy\\.onResult\\(prefs, it\\) \\}\\n\\s*assertEquals\\()1(, TotoStrategy\\.completedPairs\\(prefs\\)\\))', "B X B")
+          ]
+          for pattern, label in patterns:
+              s, count = re.subn(pattern, r"\\g<1>0\\g<2>", s, count=1)
+              if count:
+                  print(f"Updated the {label} test: a third consecutive matching result must reset pairs to zero.")
+              elif re.search(pattern.replace(")1(", ")0("), s):
+                  print(f"The {label} test already expects a zero pair count.")
               else:
-                  raise SystemExit("Could not safely locate an outdated TO TO test assertion; refusing to continue.")
+                  raise SystemExit(f"Could not safely locate the {label} TO TO assertion.")
           p.write_text(s, encoding="utf-8")
           PY
 
