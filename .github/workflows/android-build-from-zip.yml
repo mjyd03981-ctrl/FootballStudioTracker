@@ -291,6 +291,26 @@ jobs:
           for n in range(395, min(407, len(lines) + 1)):
               print(f"{n}: {lines[n-1]!r}")
           PY
+      - name: Remove orphan quote from MainActivity dialog source
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt"
+          lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+          candidates = [i for i, line in enumerate(lines) if line.strip() == '"' and 1 < i < len(lines) and "val mainMessage =" in lines[i-2] and "val message = mainMessage + emiMessage" in lines[i]]
+          if len(candidates) == 1:
+              del lines[candidates[0]]
+              p.write_text("".join(lines), encoding="utf-8")
+              print(f"Removed orphan quote at MainActivity.kt:{candidates[0]+1}.")
+          elif not candidates:
+              print("No matching orphan quote found; source left unchanged.")
+          else:
+              raise SystemExit(f"Ambiguous orphan quote matches: {len(candidates)}")
+          PY
       - name: Run unit tests
         shell: bash
         run: |
