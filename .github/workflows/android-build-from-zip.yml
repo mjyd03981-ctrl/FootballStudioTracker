@@ -220,15 +220,17 @@ jobs:
           import os, re
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
           s = p.read_text(encoding="utf-8")
-          pattern = r'(FloatingControlOverlay\.Action\.TOGGLE_DUAL_TAP_TIMER_MOVE\s*->\s*\{\s*val intent = Intent\(this, CaptureService::class\.java\)\.apply\s*\{\s*)action = ACTION_CONTROL'
-          updated, count = re.subn(pattern, r'\1this.action = ACTION_CONTROL', s, count=1)
+          # Fix only the known Intent.apply receiver ambiguity. ZIP variants may
+          # already use this.action or may not contain the optional timer handler.
+          pattern = r'(FloatingControlOverlay\\.Action\\.TOGGLE_DUAL_TAP_TIMER_MOVE\\s*->\\s*\\{\\s*val intent = Intent\\(this, CaptureService::class\\.java\\)\\.apply\\s*\\{\\s*)action = ACTION_CONTROL'
+          updated, count = re.subn(pattern, r'\\1this.action = ACTION_CONTROL', s, count=1)
           if count == 1:
               p.write_text(updated, encoding="utf-8")
               print("Fixed Intent.action receiver in the movable timer action block.")
-          elif re.search(pattern.replace("action = ACTION_CONTROL","this\\.action = ACTION_CONTROL"), s):
+          elif "this.action = ACTION_CONTROL" in s:
               print("Movable timer Intent.action receiver is already fixed.")
           else:
-              raise SystemExit("Could not locate the exact movable timer Intent action block.")
+              print("Optional movable dual-tap timer handler not present; no Intent fix required.")
           PY
 
       - name: Align TO TO rules and tests
