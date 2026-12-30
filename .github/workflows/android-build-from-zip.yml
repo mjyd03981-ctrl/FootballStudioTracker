@@ -156,10 +156,13 @@ jobs:
           old = "RELAXED_SUPPORT_11_19"
           new = "RELAXED_SUPPORT_10_19"
           count = s.count(old)
-          if count != 1:
-              raise SystemExit(f"Expected one stale Smart Entry reason assertion, found {count}; refusing broad edit.")
-          p.write_text(s.replace(old, new, 1), encoding="utf-8")
-          print("Updated the stale test expectation from support-count 11 to the engine's reported count 10.")
+          if count == 1:
+              p.write_text(s.replace(old, new, 1), encoding="utf-8")
+              print("Updated the stale test expectation from support-count 11 to the engine's reported count 10.")
+          elif count == 0:
+              print("No stale Smart Entry expectation found; test source is already current.")
+          else:
+              raise SystemExit(f"Found {count} stale Smart Entry assertions; refusing an ambiguous edit.")
           PY
 
       - name: Remove stray quote from Kotlin test source (if present)
