@@ -403,34 +403,50 @@ jobs:
               pattern = re.compile(r'(if\\s*\\(suppressEntryForThisSettlementResult\\)\\s*\\{\\s*prefs\\.edit\\(\\)\\.putBoolean\\(KEY_SKIP_SETTLEMENT_RESULT,\\s*false\\)\\.apply\\(\\)\\s*\\})')
               match = pattern.search(s)
               if not match:
-                  raise SystemExit("Could not locate settlement-suppression block in TotoStrategy.kt; no source changed.")
+                  raise SystemExit("Could not locate settlement-suppression block in TotoStrategy.kt.")
               insertion = match.group(1) + "\\n\\n        // Yellow draws are ignored and do not break red/blue consecutive runs.\\n        if (actual == 'X') return null"
               s = s[:match.start()] + insertion + s[match.end():]
               strategy.write_text(s, encoding="utf-8")
-              print("Inserted draw-ignore guard immediately after settlement suppression.")
+              print("Inserted draw-ignore guard.")
           else:
               print("Draw-ignore guard already present.")
 
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          old_name = "totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair"
-          new_name = "totoDrawDoesNotBreakTripleColourResetWhileWaiting"
-          if old_name in t:
-              t = t.replace(old_name, new_name, 1)
-              t = t.replace('"AAXAA".forEach { TotoStrategy.onResult(prefs, it) }', '"AABBXB".forEach { TotoStrategy.onResult(prefs, it) }', 1)
-              t = t.replace('assertEquals(2, TotoStrategy.completedPairs(prefs))', 'assertEquals(0, TotoStrategy.completedPairs(prefs))', 1)
-              if "TotoStrategy.consumeTripleResetPending(prefs)" not in t:
-                  target = 'assertEquals(0, TotoStrategy.completedPairs(prefs))'
-                  pos = t.find(target, t.find(new_name))
-                  if pos >= 0:
-                      endpos = pos + len(target)
-                      t = t[:endpos] + "\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))" + t[endpos:]
-              test.write_text(t, encoding="utf-8")
-              print("Updated draw test to verify A,A,B,B,X,B resets the pair count.")
-          elif new_name in t:
-              print("Draw-reset unit test already present.")
+          def method_span(source, name):
+              marker = "fun " + name + "("
+              pos = source.find(marker)
+              if pos < 0:
+                  return None
+              start = source.rfind("@Test", 0, pos)
+              next_test = source.find("@Test", pos)
+              end = next_test if next_test >= 0 else source.rfind("\\n}")
+              return (start if start >= 0 else pos, end if end >= 0 else len(source))
+          
+          # Restore the unrelated mixed-sequence test assertion changed by the previous global replacement.
+          span = method_span(t, "totoCountsBothPairsInMixedSequenceWithoutErasingEarlierPair")
+          if span:
+              a,b = span
+              block = t[a:b].replace("assertEquals(0, TotoStrategy.completedPairs(prefs))", "assertEquals(2, TotoStrategy.completedPairs(prefs))", 1)
+              t = t[:a] + block + t[b:]
+          
+          # Ensure the draw-specific test asserts that X is ignored and the third same colour resets the count.
+          span = method_span(t, "totoDrawDoesNotBreakTripleColourResetWhileWaiting")
+          if span:
+              a,b = span
+              block = t[a:b]
+              block = block.replace('"AAXAA".forEach { TotoStrategy.onResult(prefs, it) }', '"AABBXB".forEach { TotoStrategy.onResult(prefs, it) }', 1)
+              block = block.replace("assertEquals(2, TotoStrategy.completedPairs(prefs))", "assertEquals(0, TotoStrategy.completedPairs(prefs))", 1)
+              if "consumeTripleResetPending" not in block:
+                  target = "assertEquals(0, TotoStrategy.completedPairs(prefs))"
+                  if target not in block:
+                      raise SystemExit("Draw-specific test has no completed-pairs assertion.")
+                  block = block.replace(target, target + "\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))", 1)
+              t = t[:a] + block + t[b:]
           else:
-              raise SystemExit("Could not locate the existing draw pair unit test.")
+              raise SystemExit("Could not locate draw-specific unit test.")
+          test.write_text(t, encoding="utf-8")
+          print("Scoped mixed-sequence and draw-reset assertions to their own tests.")
           PY
 
       - name: Run unit tests
