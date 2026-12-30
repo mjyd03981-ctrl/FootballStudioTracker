@@ -235,23 +235,29 @@ jobs:
           export PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
-          import os, re
+          import os
 
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
-          pattern = r'            "DRAW_HALF_REFUND" -> \\{.*?\\n            \\}'
-          replacement = '''            "DRAW_HALF_REFUND" -> {
-                // Yellow is neutral: keep the current colour run and pair count intact.
+          old = '''            "DRAW_HALF_REFUND" -> {
+                prefs.edit()
+                    .putBoolean(KEY_ARMED, true)
+                    .putString(KEY_RUN_COLOR, "")
+                    .putInt(KEY_RUN_LENGTH, 0)
+                    .putBoolean(KEY_SKIP_SETTLEMENT_RESULT, true)
+                    .apply()
+            }'''
+          new = '''            "DRAW_HALF_REFUND" -> {
+                // Yellow is neutral: preserve the current run and completed-pair count.
                 prefs.edit()
                     .putBoolean(KEY_ARMED, true)
                     .putBoolean(KEY_SKIP_SETTLEMENT_RESULT, true)
                     .apply()
             }'''
-          s2, n = re.subn(pattern, replacement, s, count=1, flags=re.S)
-          if n != 1:
-              raise SystemExit("Could not safely locate the TO TO draw-settlement block.")
-          strategy.write_text(s2, encoding="utf-8")
+          if old not in s:
+              raise SystemExit("Expected original TO TO draw-settlement block was not found.")
+          strategy.write_text(s.replace(old, new, 1), encoding="utf-8")
 
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
@@ -288,22 +294,24 @@ jobs:
     }'''
           }
           for name, replacement in replacements.items():
-              m = re.search(r"    @Test\\s+    fun " + re.escape(name) + r"\\(\\) \\{", t)
-              if not m:
-                  raise SystemExit(f"Could not find exact test method {name}.")
-              start = m.start()
-              brace = t.find("{", m.start())
+              token = "fun " + name + "() {"
+              method = t.find(token)
+              if method < 0:
+                  raise SystemExit("Could not find test method " + name)
+              start = t.rfind("    @Test", 0, method)
+              brace = t.find("{", method)
               depth = 0
-              end = None
+              end = -1
               for i in range(brace, len(t)):
-                  if t[i] == "{": depth += 1
+                  if t[i] == "{":
+                      depth += 1
                   elif t[i] == "}":
                       depth -= 1
                       if depth == 0:
                           end = i + 1
                           break
-              if end is None:
-                  raise SystemExit(f"Unclosed test method {name}.")
+              if start < 0 or end < 0:
+                  raise SystemExit("Could not safely replace test method " + name)
               t = t[:start] + replacement + t[end:]
           extra = '''
     @Test
@@ -319,11 +327,12 @@ jobs:
     }
 '''
           if "fun totoThreeConsecutiveCardsResetAllCount()" not in t:
-              pos = t.rfind("\\n}")
-              if pos < 0: raise SystemExit("Could not find test class closing brace.")
-              t = t[:pos] + "\\n" + extra + t[pos:]
+              pos = t.rfind("\n}")
+              if pos < 0:
+                  raise SystemExit("Could not find test class closing brace")
+              t = t[:pos] + "\n" + extra + t[pos:]
           test.write_text(t, encoding="utf-8")
-          print("Updated TO TO draw-neutral handling and replaced legacy alternating/draw-pair tests with current pair-rule tests.")
+          print("Applied TO TO neutral-draw behavior and current pair-rule tests.")
           PY
 
       - name: Run unit tests
