@@ -399,24 +399,26 @@ jobs:
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
-          nl = chr(10)
           anchor = '        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()'
-          replacement = "        // Yellow draws do not interrupt the red/blue run." + nl + "        if (actual == 'X') return null" + nl + nl + anchor
+          guard = "        // Yellow draws are ignored completely; they do not split a red/blue run.\\n        if (actual == 'X') return null\\n\\n"
           if anchor in s and "if (actual == 'X') return null" not in s:
-              s = s.replace(anchor, replacement, 1)
+              s = s.replace(anchor, guard + anchor, 1)
           elif "if (actual == 'X') return null" not in s:
               raise SystemExit("Could not safely locate TotoStrategy result processing.")
           strategy.write_text(s, encoding="utf-8")
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          old = "    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {" + nl + "        TotoStrategy.setRequiredPairs(prefs, 6)" + nl + '        "AAXAA".forEach { TotoStrategy.onResult(prefs, it) }' + nl + "        assertEquals(2, TotoStrategy.completedPairs(prefs))" + nl + "    }"
-          new = "    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {" + nl + "        TotoStrategy.setRequiredPairs(prefs, 6)" + nl + '        "AABBXB".forEach { TotoStrategy.onResult(prefs, it) }' + nl + "        assertEquals(0, TotoStrategy.completedPairs(prefs))" + nl + "        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))" + nl + "    }"
-          if old in t:
-              t = t.replace(old, new, 1)
+          begin = t.find("    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {")
+          if begin >= 0:
+              finish = t.find("\\n    @Test", begin)
+              if finish < 0:
+                  raise SystemExit("Could not locate end of draw test.")
+              replacement = "\\n    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AABBXB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }"
+              t = t[:begin] + replacement + t[finish:]
           elif "fun totoDrawDoesNotBreakTripleColourResetWhileWaiting()" not in t:
-              raise SystemExit("Could not safely update the old draw test.")
+              raise SystemExit("Could not locate existing draw test.")
           test.write_text(t, encoding="utf-8")
-          print("Yellow draws are ignored; B,B,X,B resets the pair sequence as a third B.")
+          print("Yellow draws ignored; A,A,B,B,X,B resets because X does not interrupt B,B.")
           PY
 
       - name: Run unit tests
