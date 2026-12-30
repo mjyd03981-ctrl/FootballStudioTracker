@@ -1,5 +1,5 @@
 name: EMI GOLD AI Android Build
-# Responsive overlay value sizing fix; preserve unit-test and APK checks
+# Scoped TO TO draw reset assertions; preserve unit-test and APK checks
 
 on:
   workflow_dispatch:
