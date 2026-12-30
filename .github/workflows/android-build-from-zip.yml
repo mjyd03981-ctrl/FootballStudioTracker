@@ -388,65 +388,20 @@ jobs:
           p.write_text(s, encoding="utf-8")
           PY
 
-      - name: Ignore draw when checking consecutive pair colours
+      - name: Verify yellow draw is ignored by pair sequence logic
         shell: bash
         run: |
           set -euo pipefail
           export PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
-          import os, re
+          import os
           from pathlib import Path
-          root = Path(os.environ["PROJECT"])
-          strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
-          s = strategy.read_text(encoding="utf-8")
-          if "if (actual == 'X') return null" not in s:
-              pattern = re.compile(r'(if\\s*\\(suppressEntryForThisSettlementResult\\)\\s*\\{\\s*prefs\\.edit\\(\\)\\.putBoolean\\(KEY_SKIP_SETTLEMENT_RESULT,\\s*false\\)\\.apply\\(\\)\\s*\\})')
-              match = pattern.search(s)
-              if not match:
-                  raise SystemExit("Could not locate settlement-suppression block in TotoStrategy.kt.")
-              insertion = match.group(1) + "\\n\\n        // Yellow draws are ignored and do not break red/blue consecutive runs.\\n        if (actual == 'X') return null"
-              s = s[:match.start()] + insertion + s[match.end():]
-              strategy.write_text(s, encoding="utf-8")
-              print("Inserted draw-ignore guard.")
-          else:
-              print("Draw-ignore guard already present.")
-
-          test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
-          t = test.read_text(encoding="utf-8")
-          def method_span(source, name):
-              marker = "fun " + name + "("
-              pos = source.find(marker)
-              if pos < 0:
-                  return None
-              start = source.rfind("@Test", 0, pos)
-              next_test = source.find("@Test", pos)
-              end = next_test if next_test >= 0 else source.rfind("\\n}")
-              return (start if start >= 0 else pos, end if end >= 0 else len(source))
-          
-          # Restore the unrelated mixed-sequence test assertion changed by the previous global replacement.
-          span = method_span(t, "totoCountsBothPairsInMixedSequenceWithoutErasingEarlierPair")
-          if span:
-              a,b = span
-              block = t[a:b].replace("assertEquals(0, TotoStrategy.completedPairs(prefs))", "assertEquals(2, TotoStrategy.completedPairs(prefs))", 1)
-              t = t[:a] + block + t[b:]
-          
-          # Ensure the draw-specific test asserts that X is ignored and the third same colour resets the count.
-          span = method_span(t, "totoDrawDoesNotBreakTripleColourResetWhileWaiting")
-          if span:
-              a,b = span
-              block = t[a:b]
-              block = block.replace('"AAXAA".forEach { TotoStrategy.onResult(prefs, it) }', '"AABBXB".forEach { TotoStrategy.onResult(prefs, it) }', 1)
-              block = block.replace("assertEquals(2, TotoStrategy.completedPairs(prefs))", "assertEquals(0, TotoStrategy.completedPairs(prefs))", 1)
-              if "consumeTripleResetPending" not in block:
-                  target = "assertEquals(0, TotoStrategy.completedPairs(prefs))"
-                  if target not in block:
-                      raise SystemExit("Draw-specific test has no completed-pairs assertion.")
-                  block = block.replace(target, target + "\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))", 1)
-              t = t[:a] + block + t[b:]
-          else:
-              raise SystemExit("Could not locate draw-specific unit test.")
-          test.write_text(t, encoding="utf-8")
-          print("Scoped mixed-sequence and draw-reset assertions to their own tests.")
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
+          s = p.read_text(encoding="utf-8")
+          guard = "if (actual == 'X') return null"
+          if guard not in s:
+              raise SystemExit("Yellow-draw ignore guard is missing from TotoStrategy.kt.")
+          print("Verified: yellow draws are ignored before pair/run counting.")
           PY
 
       - name: Run unit tests
