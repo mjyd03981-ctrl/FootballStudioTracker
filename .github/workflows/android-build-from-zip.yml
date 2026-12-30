@@ -138,14 +138,14 @@ jobs:
           from pathlib import Path
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/DualTapCountdownOverlay.kt"
           s = p.read_text(encoding="utf-8")
-          old = "    // The dashboard is monochrome: completed pair markers use a lighter grey,\\n    // while pending markers use a darker grey (no green/blue accents).\\n    private val activeGrey = Color.rgb(166, 171, 180)\\n    private val inactiveGrey = Color.rgb(91, 96, 105)\\n"
-          new = "    // Completed pairs glow green; pairs not completed remain grey.\\n    private val activeGreen = Color.rgb(0, 238, 0)\\n    private val inactiveGrey = Color.rgb(91, 96, 105)\\n"
+          old = "    // The dashboard is monochrome: completed pair markers use a lighter grey,\n    // while pending markers use a darker grey (no green/blue accents).\n    private val activeGrey = Color.rgb(166, 171, 180)\n    private val inactiveGrey = Color.rgb(91, 96, 105)\n"
+          new = "    // Completed pairs glow green; pairs not completed remain grey.\n    private val activeGreen = Color.rgb(0, 238, 0)\n    private val inactiveGrey = Color.rgb(91, 96, 105)\n"
           if old in s:
               s = s.replace(old, new, 1)
           elif "private val activeGreen = Color.rgb(0, 238, 0)" not in s:
               raise SystemExit("Could not safely locate pair-indicator colours.")
-          old_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\\n        shape = android.graphics.drawable.GradientDrawable.OVAL\\n        setColor(if (active) activeGrey else inactiveGrey)\\n    }"
-          new_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\\n        shape = android.graphics.drawable.GradientDrawable.OVAL\\n        if (active) {\\n            setColor(activeGreen)\\n            setStroke(dp(2), Color.rgb(0, 125, 0))\\n        } else {\\n            setColor(inactiveGrey)\\n        }\\n    }"
+          old_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\n        shape = android.graphics.drawable.GradientDrawable.OVAL\n        setColor(if (active) activeGrey else inactiveGrey)\n    }"
+          new_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\n        shape = android.graphics.drawable.GradientDrawable.OVAL\n        if (active) {\n            setColor(activeGreen)\n            setStroke(dp(2), Color.rgb(0, 125, 0))\n        } else {\n            setColor(inactiveGrey)\n        }\n    }"
           if old_bg in s:
               s = s.replace(old_bg, new_bg, 1)
           elif "setColor(activeGreen)" not in s:
