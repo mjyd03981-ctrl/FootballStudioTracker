@@ -341,32 +341,6 @@ jobs:
           p.write_text(s, encoding="utf-8")
           PY
 
-      - name: Update TO TO regression expectations for triple-streak reset
-        shell: bash
-        run: |
-          set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
-          s = p.read_text(encoding="utf-8")
-          import re
-          patterns = [
-              (r'("AXA"\.forEach \{ TotoStrategy\.onResult\(prefs, it\) \}\n\s*assertEquals\()1(, TotoStrategy\.completedPairs\(prefs\)\))', "AXA"),
-              (r'("B X B"\.replace\(" ", ""\)\.forEach \{ TotoStrategy\.onResult\(prefs, it\) \}\n\s*assertEquals\()1(, TotoStrategy\.completedPairs\(prefs\)\))', "B X B")
-          ]
-          for pattern, label in patterns:
-              s, count = re.subn(pattern, r"\g<1>0\g<2>", s, count=1)
-              if count:
-                  print(f"Updated the {label} test: a third consecutive matching result must reset pairs to zero.")
-              elif re.search(pattern.replace(")1(", ")0("), s):
-                  print(f"The {label} test already expects a zero pair count.")
-              else:
-                  raise SystemExit(f"Could not safely locate the {label} TO TO assertion.")
-          p.write_text(s, encoding="utf-8")
-          PY
-
       - name: Run unit tests
         shell: bash
         run: |
