@@ -214,16 +214,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export PROJECT="${{ steps.project.outputs.dir }}"
+          export PROJECT="\${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
           from pathlib import Path
           import os, re
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/CaptureService.kt"
           s = p.read_text(encoding="utf-8")
-          # Fix only the known Intent.apply receiver ambiguity. ZIP variants may
-          # already use this.action or may not contain the optional timer handler.
-          pattern = r'(FloatingControlOverlay\\.Action\\.TOGGLE_DUAL_TAP_TIMER_MOVE\\s*->\\s*\\{\\s*val intent = Intent\\(this, CaptureService::class\\.java\\)\\.apply\\s*\\{\\s*)action = ACTION_CONTROL'
-          updated, count = re.subn(pattern, r'\\1this.action = ACTION_CONTROL', s, count=1)
+          pattern = r'(FloatingControlOverlay\.Action\.TOGGLE_DUAL_TAP_TIMER_MOVE\s*->\s*\{\s*val intent = Intent\(this, CaptureService::class\.java\)\.apply\s*\{\s*)action = ACTION_CONTROL'
+          updated, count = re.subn(pattern, r'\1this.action = ACTION_CONTROL', s, count=1)
           if count == 1:
               p.write_text(updated, encoding="utf-8")
               print("Fixed Intent.action receiver in the movable timer action block.")
