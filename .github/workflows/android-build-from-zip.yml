@@ -368,11 +368,11 @@ jobs:
           s = p.read_text(encoding="utf-8")
           import re
           patterns = [
-              (r'("AXA"\\.forEach \\{ TotoStrategy\\.onResult\\(prefs, it\\) \\}\\n\\s*assertEquals\\()1(, TotoStrategy\\.completedPairs\\(prefs\\)\\))', "AXA"),
-              (r'("B X B"\\.replace\\(" ", ""\\)\\.forEach \\{ TotoStrategy\\.onResult\\(prefs, it\\) \\}\\n\\s*assertEquals\\()1(, TotoStrategy\\.completedPairs\\(prefs\\)\\))', "B X B")
+              (r'("AXA"\.forEach \{ TotoStrategy\.onResult\(prefs, it\) \}\n\s*assertEquals\()1(, TotoStrategy\.completedPairs\(prefs\)\))', "AXA"),
+              (r'("B X B"\.replace\(" ", ""\)\.forEach \{ TotoStrategy\.onResult\(prefs, it\) \}\n\s*assertEquals\()1(, TotoStrategy\.completedPairs\(prefs\)\))', "B X B")
           ]
           for pattern, label in patterns:
-              s, count = re.subn(pattern, r"\\g<1>0\\g<2>", s, count=1)
+              s, count = re.subn(pattern, r"\g<1>0\g<2>", s, count=1)
               if count:
                   print(f"Updated the {label} test: a third consecutive matching result must reset pairs to zero.")
               elif re.search(pattern.replace(")1(", ")0("), s):
