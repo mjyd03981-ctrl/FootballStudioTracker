@@ -278,6 +278,19 @@ jobs:
           print("TO TO rules and unit tests updated.")
           PY
 
+      - name: Inspect malformed MainActivity Kotlin source
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt"
+          lines = p.read_text(encoding="utf-8").splitlines()
+          for n in range(395, min(407, len(lines) + 1)):
+              print(f"{n}: {lines[n-1]!r}")
+          PY
       - name: Run unit tests
         shell: bash
         run: |
