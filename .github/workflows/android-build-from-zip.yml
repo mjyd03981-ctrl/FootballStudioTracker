@@ -394,31 +394,43 @@ jobs:
           set -euo pipefail
           export PROJECT="${{ steps.project.outputs.dir }}"
           python3 - <<'PY'
-          import os
+          import os, re
           from pathlib import Path
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
-          anchor = '        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()'
-          guard = "        // Yellow draws are ignored completely; they do not split a red/blue run.\\n        if (actual == 'X') return null\\n\\n"
-          if anchor in s and "if (actual == 'X') return null" not in s:
-              s = s.replace(anchor, guard + anchor, 1)
-          elif "if (actual == 'X') return null" not in s:
-              raise SystemExit("Could not safely locate TotoStrategy result processing.")
-          strategy.write_text(s, encoding="utf-8")
+          if "if (actual == 'X') return null" not in s:
+              pattern = re.compile(r'(if\\s*\\(suppressEntryForThisSettlementResult\\)\\s*\\{\\s*prefs\\.edit\\(\\)\\.putBoolean\\(KEY_SKIP_SETTLEMENT_RESULT,\\s*false\\)\\.apply\\(\\)\\s*\\})')
+              match = pattern.search(s)
+              if not match:
+                  raise SystemExit("Could not locate settlement-suppression block in TotoStrategy.kt; no source changed.")
+              insertion = match.group(1) + "\\n\\n        // Yellow draws are ignored and do not break red/blue consecutive runs.\\n        if (actual == 'X') return null"
+              s = s[:match.start()] + insertion + s[match.end():]
+              strategy.write_text(s, encoding="utf-8")
+              print("Inserted draw-ignore guard immediately after settlement suppression.")
+          else:
+              print("Draw-ignore guard already present.")
+
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          begin = t.find("    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {")
-          if begin >= 0:
-              finish = t.find("\\n    @Test", begin)
-              if finish < 0:
-                  raise SystemExit("Could not locate end of draw test.")
-              replacement = "\\n    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AABBXB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }"
-              t = t[:begin] + replacement + t[finish:]
-          elif "fun totoDrawDoesNotBreakTripleColourResetWhileWaiting()" not in t:
-              raise SystemExit("Could not locate existing draw test.")
-          test.write_text(t, encoding="utf-8")
-          print("Yellow draws ignored; A,A,B,B,X,B resets because X does not interrupt B,B.")
+          old_name = "totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair"
+          new_name = "totoDrawDoesNotBreakTripleColourResetWhileWaiting"
+          if old_name in t:
+              t = t.replace(old_name, new_name, 1)
+              t = t.replace('"AAXAA".forEach { TotoStrategy.onResult(prefs, it) }', '"AABBXB".forEach { TotoStrategy.onResult(prefs, it) }', 1)
+              t = t.replace('assertEquals(2, TotoStrategy.completedPairs(prefs))', 'assertEquals(0, TotoStrategy.completedPairs(prefs))', 1)
+              if "TotoStrategy.consumeTripleResetPending(prefs)" not in t:
+                  target = 'assertEquals(0, TotoStrategy.completedPairs(prefs))'
+                  pos = t.find(target, t.find(new_name))
+                  if pos >= 0:
+                      endpos = pos + len(target)
+                      t = t[:endpos] + "\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))" + t[endpos:]
+              test.write_text(t, encoding="utf-8")
+              print("Updated draw test to verify A,A,B,B,X,B resets the pair count.")
+          elif new_name in t:
+              print("Draw-reset unit test already present.")
+          else:
+              raise SystemExit("Could not locate the existing draw pair unit test.")
           PY
 
       - name: Run unit tests
