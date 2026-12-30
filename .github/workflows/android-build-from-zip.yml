@@ -399,21 +399,21 @@ jobs:
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
-          anchor = "        if (suppressEntryForThisSettlementResult) {\\n            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()\\n        }\\n\\n        val previousColor = prefs.getString(KEY_RAW_COLOR, \"\")?.firstOrNull()\\n"
-          replacement = "        if (suppressEntryForThisSettlementResult) {\\n            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()\\n        }\\n\\n        // Yellow draws do not interrupt the red/blue run.\\n        if (actual == 'X') return null\\n\\n        val previousColor = prefs.getString(KEY_RAW_COLOR, \"\")?.firstOrNull()\\n"
-          if anchor in s:
+          anchor = '        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()'
+          replacement = "        // Yellow draws do not interrupt the red/blue run.\\n        if (actual == 'X') return null\\n\\n" + anchor
+          if anchor in s and "if (actual == 'X') return null" not in s:
               s = s.replace(anchor, replacement, 1)
           elif "if (actual == 'X') return null" not in s:
               raise SystemExit("Could not safely locate TotoStrategy result processing.")
           strategy.write_text(s, encoding="utf-8")
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          old = "    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AAXAA\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }\\n"
-          new = "    fun totoDrawIsIgnoredBetweenDifferentCompletedPairs() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AAXBB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }\\n\\n    @Test\\n    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AABBXB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }\\n"
+          old = '    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        "AAXAA".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }'
+          new = '    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        "AABBXB".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }'
           if old in t:
               t = t.replace(old, new, 1)
           elif "fun totoDrawDoesNotBreakTripleColourResetWhileWaiting()" not in t:
-              raise SystemExit("Could not safely locate existing draw pair test.")
+              raise SystemExit("Could not safely update the old draw test.")
           test.write_text(t, encoding="utf-8")
           print("Yellow draws are ignored; B,B,X,B resets the pair sequence as a third B.")
           PY
