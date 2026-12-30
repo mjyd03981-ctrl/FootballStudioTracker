@@ -301,7 +301,7 @@ jobs:
           from pathlib import Path
           p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt"
           lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-          candidates = [i for i, line in enumerate(lines) if line.strip() == '"' and 1 < i < len(lines) and "val mainMessage =" in lines[i-2] and "val message = mainMessage + emiMessage" in lines[i]]
+          candidates = [i for i, line in enumerate(lines) if line.strip() == '"' and 1 < i < len(lines) and "val mainMessage =" in lines[i-1] and "val message = mainMessage + emiMessage" in lines[i+1]]
           if len(candidates) == 1:
               del lines[candidates[0]]
               p.write_text("".join(lines), encoding="utf-8")
