@@ -399,56 +399,23 @@ jobs:
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
-          anchor = """        if (suppressEntryForThisSettlementResult) {
-            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()
-        }
-
-        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()
-"""
-          replacement = """        if (suppressEntryForThisSettlementResult) {
-            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()
-        }
-
-        // Draws are ignored completely for pair counting and consecutive-colour runs.
-        // Thus B,B,X,B is treated as B,B,B and resets the waiting pair sequence.
-        if (actual == 'X') return null
-
-        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()
-"""
+          anchor = "        if (suppressEntryForThisSettlementResult) {\\n            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()\\n        }\\n\\n        val previousColor = prefs.getString(KEY_RAW_COLOR, \"\")?.firstOrNull()\\n"
+          replacement = "        if (suppressEntryForThisSettlementResult) {\\n            prefs.edit().putBoolean(KEY_SKIP_SETTLEMENT_RESULT, false).apply()\\n        }\\n\\n        // Yellow draws do not interrupt the red/blue run.\\n        if (actual == 'X') return null\\n\\n        val previousColor = prefs.getString(KEY_RAW_COLOR, \"\")?.firstOrNull()\\n"
           if anchor in s:
               s = s.replace(anchor, replacement, 1)
           elif "if (actual == 'X') return null" not in s:
               raise SystemExit("Could not safely locate TotoStrategy result processing.")
           strategy.write_text(s, encoding="utf-8")
-
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          old = """    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {
-        TotoStrategy.setRequiredPairs(prefs, 6)
-        "AAXAA".forEach { TotoStrategy.onResult(prefs, it) }
-        assertEquals(2, TotoStrategy.completedPairs(prefs))
-    }
-"""
-          new = """    fun totoDrawIsIgnoredBetweenDifferentCompletedPairs() {
-        TotoStrategy.setRequiredPairs(prefs, 6)
-        "AAXBB".forEach { TotoStrategy.onResult(prefs, it) }
-        assertEquals(2, TotoStrategy.completedPairs(prefs))
-    }
-
-    @Test
-    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {
-        TotoStrategy.setRequiredPairs(prefs, 6)
-        "AABBXB".forEach { TotoStrategy.onResult(prefs, it) }
-        assertEquals(0, TotoStrategy.completedPairs(prefs))
-        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))
-    }
-"""
+          old = "    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AAXAA\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }\\n"
+          new = "    fun totoDrawIsIgnoredBetweenDifferentCompletedPairs() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AAXBB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }\\n\\n    @Test\\n    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        \"AABBXB\".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }\\n"
           if old in t:
               t = t.replace(old, new, 1)
           elif "fun totoDrawDoesNotBreakTripleColourResetWhileWaiting()" not in t:
               raise SystemExit("Could not safely locate existing draw pair test.")
           test.write_text(t, encoding="utf-8")
-          print("Yellow draws are ignored; a third same red/blue resets pairs even across yellow.")
+          print("Yellow draws are ignored; B,B,X,B resets the pair sequence as a third B.")
           PY
 
       - name: Run unit tests
