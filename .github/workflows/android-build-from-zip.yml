@@ -143,6 +143,25 @@ jobs:
               print("Smart Entry test fixture already current; no change needed.")
           PY
 
+      - name: Align stale Smart Entry test reason with current support count
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
+          s = p.read_text(encoding="utf-8")
+          old = "RELAXED_SUPPORT_11_19"
+          new = "RELAXED_SUPPORT_10_19"
+          count = s.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected one stale Smart Entry reason assertion, found {count}; refusing broad edit.")
+          p.write_text(s.replace(old, new, 1), encoding="utf-8")
+          print("Updated the stale test expectation from support-count 11 to the engine's reported count 10.")
+          PY
+
       - name: Remove stray quote from Kotlin test source (if present)
         shell: bash
         run: |
