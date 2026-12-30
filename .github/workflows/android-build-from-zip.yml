@@ -1,5 +1,5 @@
 name: EMI GOLD AI Android Build
-# Scoped TO TO draw reset assertions; preserve unit-test and APK checks
+# Verify yellow draw ignore without stale test-name dependency
 
 on:
   workflow_dispatch:
