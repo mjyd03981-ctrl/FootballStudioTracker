@@ -311,6 +311,29 @@ jobs:
           else:
               raise SystemExit(f"Ambiguous orphan quote matches: {len(candidates)}")
           PY
+      - name: Remove undefined EMI message reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt"
+          s = p.read_text(encoding="utf-8")
+          old = "val message = mainMessage + emiMessage + "
+          new = "val message = mainMessage + "
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit("Ambiguous undefined emiMessage reference; refusing edit.")
+              p.write_text(s.replace(old, new, 1), encoding="utf-8")
+              print("Removed undefined emiMessage concatenation; retained the main bot dialog.")
+          elif "val message = mainMessage +" in s and "emiMessage" not in s:
+              print("MainActivity dialog reference is already clean.")
+          else:
+              raise SystemExit("Unexpected MainActivity dialog source; refusing unsafe edit.")
+          PY
+
       - name: Run unit tests
         shell: bash
         run: |
@@ -342,5 +365,43 @@ jobs:
         with:
           name: TO-TO-Bot-debug-apk
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package corrected Android project ZIP
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          project = Path(os.environ["PROJECT"]).resolve()
+          output = Path.cwd() / "TO_TO_Bot_v2.26.10_CLEAN_BUILD_VERIFIED.zip"
+          excluded = {"build", ".gradle", ".idea", ".git"}
+          with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+              for p in project.rglob("*"):
+                  if not p.is_file() or any(part in excluded for part in p.relative_to(project).parts):
+                      continue
+                  z.write(p, p.relative_to(project))
+          with zipfile.ZipFile(output) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity check failed at {bad}")
+              names = z.namelist()
+              required = ["app/src/main/AndroidManifest.xml", "app/src/main/java/com/example/footballstudiotracker/MainActivity.kt", "app/src/main/assets/Data1_95511.csv", "gradle/wrapper/gradle-wrapper.jar"]
+              missing = [x for x in required if x not in names]
+              if missing:
+                  raise SystemExit(f"ZIP missing required files: {missing}")
+          print(f"Created and verified {output.name} ({output.stat().st_size} bytes)")
+          PY
+
+      - name: Upload corrected project ZIP
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TO-TO-Bot-corrected-project-ZIP
+          path: TO_TO_Bot_v2.26.10_CLEAN_BUILD_VERIFIED.zip
           if-no-files-found: error
           retention-days: 30
