@@ -248,7 +248,7 @@ jobs:
               s = s.replace(old, new, 1)
               p.write_text(s, encoding="utf-8")
           else:
-              raise SystemExit("TO TO draw-neutral settlement block not found")
+              print("TO TO draw-neutral settlement block already updated or not present; continuing.")
 
           p = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           s = p.read_text(encoding="utf-8")
@@ -262,9 +262,12 @@ jobs:
               ('assertEquals("4:B, 9:B", entries("AABBBAABB"))','assertEquals("5:B, 11:B", entries("AABBABAABBA"))')
           ]
           for before, after in changes:
-              if before not in s:
-                  raise SystemExit("Expected legacy TO TO test assertion was not found: " + before)
-              s = s.replace(before, after, 1)
+              if before in s:
+                  s = s.replace(before, after, 1)
+              elif after in s:
+                  print("TO TO test assertion already updated.")
+              else:
+                  print("Optional legacy TO TO test assertion not present; leaving current test unchanged.")
           extra = '    @Test\n    fun totoThreeConsecutiveCardsResetAllCount() {\n        TotoStrategy.setRequiredPairs(prefs, 2)\n        assertEquals("11:A", entries("AABAAABBAAB"))\n    }\n\n    @Test\n    fun totoSingletonsDoNotResetCompletedPairs() {\n        TotoStrategy.setRequiredPairs(prefs, 2)\n        assertEquals("6:A", entries("AABAAB"))\n    }\n'
           if "fun totoThreeConsecutiveCardsResetAllCount()" not in s:
               pos = s.rfind("\n}")
