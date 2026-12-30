@@ -399,8 +399,9 @@ jobs:
           root = Path(os.environ["PROJECT"])
           strategy = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = strategy.read_text(encoding="utf-8")
+          nl = chr(10)
           anchor = '        val previousColor = prefs.getString(KEY_RAW_COLOR, "")?.firstOrNull()'
-          replacement = "        // Yellow draws do not interrupt the red/blue run.\\n        if (actual == 'X') return null\\n\\n" + anchor
+          replacement = "        // Yellow draws do not interrupt the red/blue run." + nl + "        if (actual == 'X') return null" + nl + nl + anchor
           if anchor in s and "if (actual == 'X') return null" not in s:
               s = s.replace(anchor, replacement, 1)
           elif "if (actual == 'X') return null" not in s:
@@ -408,8 +409,8 @@ jobs:
           strategy.write_text(s, encoding="utf-8")
           test = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           t = test.read_text(encoding="utf-8")
-          old = '    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        "AAXAA".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(2, TotoStrategy.completedPairs(prefs))\\n    }'
-          new = '    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {\\n        TotoStrategy.setRequiredPairs(prefs, 6)\\n        "AABBXB".forEach { TotoStrategy.onResult(prefs, it) }\\n        assertEquals(0, TotoStrategy.completedPairs(prefs))\\n        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))\\n    }'
+          old = "    fun totoCountsPairsSeparatedByDrawWithoutLosingEarlierPair() {" + nl + "        TotoStrategy.setRequiredPairs(prefs, 6)" + nl + '        "AAXAA".forEach { TotoStrategy.onResult(prefs, it) }' + nl + "        assertEquals(2, TotoStrategy.completedPairs(prefs))" + nl + "    }"
+          new = "    fun totoDrawDoesNotBreakTripleColourResetWhileWaiting() {" + nl + "        TotoStrategy.setRequiredPairs(prefs, 6)" + nl + '        "AABBXB".forEach { TotoStrategy.onResult(prefs, it) }' + nl + "        assertEquals(0, TotoStrategy.completedPairs(prefs))" + nl + "        assertTrue(TotoStrategy.consumeTripleResetPending(prefs))" + nl + "    }"
           if old in t:
               t = t.replace(old, new, 1)
           elif "fun totoDrawDoesNotBreakTripleColourResetWhileWaiting()" not in t:
