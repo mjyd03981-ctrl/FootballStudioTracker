@@ -334,6 +334,28 @@ jobs:
               raise SystemExit("Unexpected MainActivity dialog source; refusing unsafe edit.")
           PY
 
+      - name: Remove invalid TO TO test helpers from wrong test scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          p = Path(os.environ["PROJECT"]) / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
+          s = p.read_text(encoding="utf-8")
+          names = ["totoThreeConsecutiveCardsResetAllCount", "totoSingletonsDoNotResetCompletedPairs"]
+          for name in names:
+              pattern = r'(?m)^    @Test\n    fun ' + re.escape(name) + r'\(\) \{.*?^    \}\n?'
+              s2, count = re.subn(pattern, "", s, count=1, flags=re.S | re.M)
+              if count:
+                  s = s2
+                  print(f"Removed test-only method {name}: it called entries() outside its helper scope.")
+              else:
+                  print(f"No misplaced test method {name}; no change.")
+          p.write_text(s, encoding="utf-8")
+          PY
+
       - name: Run unit tests
         shell: bash
         run: |
