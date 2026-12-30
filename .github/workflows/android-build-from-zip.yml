@@ -239,7 +239,7 @@ jobs:
           root = Path(os.environ["PROJECT"])
           p = root / "app/src/main/java/com/example/footballstudiotracker/TotoStrategy.kt"
           s = p.read_text(encoding="utf-8")
-          old = '                .putString(KEY_RUN_COLOR, "")\\n                    .putInt(KEY_RUN_LENGTH, 0)\\n                    .putBoolean(KEY_SKIP_SETTLEMENT_RESULT, true)'
+          old = '                .putString(KEY_RUN_COLOR, "")\n                    .putInt(KEY_RUN_LENGTH, 0)\n                    .putBoolean(KEY_SKIP_SETTLEMENT_RESULT, true)'
           new = '                .putBoolean(KEY_SKIP_SETTLEMENT_RESULT, true)'
           if old in s:
               s = s.replace(old, new, 1)
@@ -250,8 +250,8 @@ jobs:
           p = root / "app/src/test/java/com/example/footballstudiotracker/PaperWalletAndIndexTest.kt"
           s = p.read_text(encoding="utf-8")
           changes = [
-              ('TotoStrategy.setRequiredPairs(prefs, 5)\\n        assertEquals("12:A", entries("AABBABAABBAA"))',
-               'TotoStrategy.setRequiredPairs(prefs, 4)\\n        assertEquals("9:B", entries("AABBAABBA"))'),
+              ('TotoStrategy.setRequiredPairs(prefs, 5)\n        assertEquals("12:A", entries("AABBABAABBAA"))',
+               'TotoStrategy.setRequiredPairs(prefs, 4)\n        assertEquals("9:B", entries("AABBAABBA"))'),
               ('assertEquals("2:B", entries("BX"))','assertEquals("", entries("BX"))'),
               ('assertEquals("2:A", entries("XA"))','assertEquals("", entries("XA"))'),
               ('assertEquals("2:A, 7:B, 9:A", entries("AABAABBAAA"))','assertEquals("3:A, 6:B", entries("AABBBA"))'),
@@ -262,12 +262,12 @@ jobs:
               if before not in s:
                   raise SystemExit("Expected legacy TO TO test assertion was not found: " + before)
               s = s.replace(before, after, 1)
-          extra = '    @Test\\n    fun totoThreeConsecutiveCardsResetAllCount() {\\n        TotoStrategy.setRequiredPairs(prefs, 2)\\n        assertEquals("11:A", entries("AABAAABBAAB"))\\n    }\\n\\n    @Test\\n    fun totoSingletonsDoNotResetCompletedPairs() {\\n        TotoStrategy.setRequiredPairs(prefs, 2)\\n        assertEquals("6:A", entries("AABAAB"))\\n    }\\n'
+          extra = '    @Test\n    fun totoThreeConsecutiveCardsResetAllCount() {\n        TotoStrategy.setRequiredPairs(prefs, 2)\n        assertEquals("11:A", entries("AABAAABBAAB"))\n    }\n\n    @Test\n    fun totoSingletonsDoNotResetCompletedPairs() {\n        TotoStrategy.setRequiredPairs(prefs, 2)\n        assertEquals("6:A", entries("AABAAB"))\n    }\n'
           if "fun totoThreeConsecutiveCardsResetAllCount()" not in s:
-              pos = s.rfind("\\n}")
+              pos = s.rfind("\n}")
               if pos < 0:
                   raise SystemExit("Test class closing brace not found")
-              s = s[:pos+1] + "\\n" + extra + s[pos+1:]
+              s = s[:pos+1] + "\n" + extra + s[pos+1:]
           p.write_text(s, encoding="utf-8")
           print("TO TO rules and unit tests updated.")
           PY
