@@ -107,6 +107,51 @@ jobs:
             echo "No gradlew launcher; using installed Gradle 8.9."
           fi
 
+      - name: Fix responsive balance and stake values in unified overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PROJECT="${{ steps.project.outputs.dir }}"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["PROJECT"]) / "app/src/main/java/com/example/footballstudiotracker/DualTapCountdownOverlay.kt"
+          s = p.read_text(encoding="utf-8")
+          old = """            includeFontPadding = false
+            maxLines = 1
+            isSingleLine = true
+            setPadding(0, dp(1), 0, 0)
+        }
+        cell.addView(caption, LinearLayout.LayoutParams(-1, dp(20)))
+        cell.addView(value, LinearLayout.LayoutParams(-1, dp(heightDp)))
+"""
+          new = """            includeFontPadding = false
+            maxLines = 1
+            isSingleLine = true
+            setHorizontallyScrolling(false)
+            setPadding(0, 0, 0, 0)
+            // Shrink long values to the actual cell width instead of clipping.
+            if (Build.VERSION.SDK_INT >= 26) {
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    7, (valueSize * scale).toInt().coerceAtLeast(7), 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP
+                )
+            }
+        }
+        cell.addView(caption, LinearLayout.LayoutParams(-1, dp(20)))
+        // Use all remaining vertical space; the previous fixed height clipped digits.
+        cell.addView(value, LinearLayout.LayoutParams(-1, 0, 1f))
+"""
+          if old in s:
+              s = s.replace(old, new, 1)
+              p.write_text(s, encoding="utf-8")
+              print("Applied responsive auto-sizing and full-height layout to metric values.")
+          elif "setAutoSizeTextTypeUniformWithConfiguration(" in s and "LinearLayout.LayoutParams(-1, 0, 1f)" in s:
+              print("Responsive metric value fix is already present.")
+          else:
+              raise SystemExit("Could not safely locate the metric TextView layout; refusing a blind edit.")
+          PY
+
       - name: Correct Smart Entry unit-test fixture
         shell: bash
         run: |
