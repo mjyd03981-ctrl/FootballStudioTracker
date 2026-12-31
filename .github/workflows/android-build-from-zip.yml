@@ -439,7 +439,7 @@ jobs:
                   if (!warmupActive && settledPrediction != null) {
                       if (hasRegisteredWalletStake) {
                           prefs.edit().remove("mybot_shadow_candidate_accepted_v1").remove("mybot_shadow_candidate_direction_v1").apply()
-                      } else if (priorShadowAccepted && priorShadowDirection in "AB") {
+                      } else if (priorShadowAccepted && (priorShadowDirection == 'A' || priorShadowDirection == 'B')) {
                           myBotFailureStreak = if (priorShadowDirection == detection.result) 0 else (myBotFailureStreak + 1).coerceAtMost(10)
                           prefs.edit().putInt("mybot_entry_failure_streak_v1", myBotFailureStreak)
                               .remove("mybot_shadow_candidate_accepted_v1").remove("mybot_shadow_candidate_direction_v1").apply()
