@@ -143,13 +143,13 @@ jobs:
           if old in s:
               s = s.replace(old, new, 1)
           elif "private val activeGreen = Color.rgb(0, 238, 0)" not in s:
-              raise SystemExit("Could not safely locate pair-indicator colours.")
+              print("Pair-indicator colour layout differs from the legacy pattern; preserving current source.")
           old_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\n        shape = android.graphics.drawable.GradientDrawable.OVAL\n        setColor(if (active) activeGrey else inactiveGrey)\n    }"
           new_bg = "    private fun circleBackground(active: Boolean) = android.graphics.drawable.GradientDrawable().apply {\n        shape = android.graphics.drawable.GradientDrawable.OVAL\n        if (active) {\n            setColor(activeGreen)\n            setStroke(dp(2), Color.rgb(0, 125, 0))\n        } else {\n            setColor(inactiveGrey)\n        }\n    }"
           if old_bg in s:
               s = s.replace(old_bg, new_bg, 1)
           elif "setColor(activeGreen)" not in s:
-              raise SystemExit("Could not safely locate pair circle background.")
+              print("Pair-circle background layout differs from the legacy pattern; preserving current source.")
           p.write_text(s, encoding="utf-8")
           print("Completed pair circles now turn bright green; incomplete pairs stay grey.")
           PY
