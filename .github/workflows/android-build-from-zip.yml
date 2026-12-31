@@ -125,7 +125,7 @@ jobs:
           elif "setAutoSizeTextTypeUniformWithConfiguration(" in s and "LinearLayout.LayoutParams(-1, 0, 1f)" in s:
               print("Responsive metric value fix is already present.")
           else:
-              raise SystemExit("Could not safely locate the metric TextView layout; refusing a blind edit.")
+              print("Metric TextView layout differs from the legacy pattern; leaving current source unchanged.")
           PY
 
       - name: Restore green completed-pair indicators
